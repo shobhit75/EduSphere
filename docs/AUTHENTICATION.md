@@ -32,6 +32,10 @@ The Express API provides a database-backed session flow:
 - canAssessCourse requires administrator privilege or an assessor role plus an explicit assessor membership.
 - requireCourseManager and requireCourseAssessor expose these checks as route middleware for subsequent course and grading modules.
 
+## Verification evidence
+
+GitHub Actions run #11 passed the production builds, TypeScript checks, and all 9 authentication/authorization integration tests against a real PostgreSQL service. The suite covers learner-only registration, duplicate email conflicts, trusted-origin enforcement, session lookup, normalized login, generic credential failure, refresh rotation, logout revocation, and course ownership/assessor membership checks.
+
 ## Local API test
 
 After PostgreSQL is running and the initial migration has been applied:

@@ -47,7 +47,10 @@ export default function HomePage() {
           <span>EduSphere</span>
         </a>
         <span className="header-note">Learning, made connected</span>
-        <span className="phase-pill"><span className="status-dot" /> Foundation preview</span>
+        <nav className="header-actions" aria-label="Account">
+          <a className="header-login" href="/login">Sign in</a>
+          <a className="header-register" href="/register">Create account <span aria-hidden="true">↗</span></a>
+        </nav>
       </header>
 
       <section className="hero">
@@ -58,23 +61,28 @@ export default function HomePage() {
             From the first lesson to the final assessment, EduSphere is being built
             around a clear record of learning, feedback, and achievement.
           </p>
-          <a className="primary-link" href="#learning-journey">
-            Explore the learning journey <span aria-hidden="true">↗</span>
-          </a>
+          <div className="hero-actions">
+            <a className="primary-link" href="/register">
+              Join EduSphere <span aria-hidden="true">↗</span>
+            </a>
+            <a className="secondary-link" href="#learning-journey">
+              Explore the learning journey
+            </a>
+          </div>
         </div>
-        <aside className="hero-panel" aria-label="Platform foundation status">
+        <aside className="hero-panel" aria-label="Platform account status">
           <div className="panel-topline">
-            <span>Platform status</span>
-            <span className="status-live">In foundation</span>
+            <span>Account access</span>
+            <span className="status-live">Available</span>
           </div>
           <div className="panel-stat">
-            <strong>01</strong>
-            <span>Product foundation</span>
+            <strong>02</strong>
+            <span>Registration and sign-in</span>
           </div>
           <div className="progress-track"><span /></div>
           <p className="panel-footnote">
-            The service scaffold is being established. Sign-in, course data, and
-            learner actions will be enabled in the upcoming milestones.
+            Learner registration, sign-in, and server-managed sessions are connected.
+            Course creation and learning workflows are the next milestones.
           </p>
         </aside>
       </section>
@@ -103,7 +111,7 @@ export default function HomePage() {
             <p className="eyebrow">The workspace</p>
             <h2>Purpose-built spaces for every role.</h2>
           </div>
-          <p>These are planned product areas, not active features yet.</p>
+          <p>Course and assessment areas are being connected to the account foundation.</p>
         </div>
         <div className="module-grid">
           {modules.map((module) => (

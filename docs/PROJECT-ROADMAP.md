@@ -16,9 +16,9 @@ This roadmap is the working source of truth for what we are building, in what or
 | --- | --- | --- |
 | 0. Product definition | Define users, workflows, scope, constraints, and architecture | User journeys and architecture boundaries are documented |
 | 1. Engineering foundation | Create web, API, Python service, local infrastructure, environment rules, and CI baseline | CI build/typecheck/FastAPI/PostgreSQL readiness checks pass; Windows local run pending |
-| 2. Domain data model | Design PostgreSQL entities, relations, constraints, indexes, migrations, and seed data | ER diagram and migrations match the learning domain (schema/migration/ERD/seed implemented; CI and local DB validation pending) |
-| 3. Identity and authorization | Add sign-in/session lifecycle, role permissions, course ownership, enrollment checks, and resource access | Registration/login/session rotation/revocation and course-scope authorization tests pass (implementation in progress) |
-| 4. Course authoring and learner UI | Build catalog, instructor authoring, learner dashboard, lesson player, assessment and assignment screens, admin reporting | Key screens work responsively with loading, empty, validation, and error states |
+| 2. Domain data model | Design PostgreSQL entities, relations, constraints, indexes, migrations, and seed data | Schema, migration, ERD, and repeatable seed validated in CI; Windows local run pending |
+| 3. Identity and authorization | Add sign-in/session lifecycle, role permissions, course ownership, enrollment checks, and resource access | Registration/login/session rotation/revocation and course-scope authorization tests pass in CI; local Windows run pending |
+| 4. Course authoring and learner UI | Build catalog, instructor authoring, learner dashboard, lesson player, assessment and assignment screens, admin reporting | Account screens and session-aware workspace are implemented; course and learning screens remain |
 | 5. Core learning APIs | Implement course/topic/lesson, enrollment, progress, attempt, submission, grading, feedback, and certificate REST modules | API contracts and integration tests cover the main flows |
 | 6. Progress and assessment rules | Add prerequisites, sequential unlocks, deadlines, attempt policies, grading states, re-evaluation, and eligibility | Server-side workflow tests prove the rules, including boundary cases |
 | 7. Grading and content utilities | Add deterministic MCQ grading, rubric aggregation, CSV import validation, metadata processing, and certificate preparation | Python tests, sample inputs/outputs, and benchmark evidence exist |
@@ -37,10 +37,10 @@ All 15 assessments are mandatory. These statuses are conservative. Code in GitHu
 
 | Assessment | Scope | Status |
 | --- | --- | --- |
-| 01 | Learner and author frontend | Not started |
+| 01 | Learner and author frontend | In progress — registration, login, and session-aware learner workspace UI implemented; catalog/course authoring and other role screens remain |
 | 02 | LMS backend APIs | Not started |
 | 03 | Learning data model | CI verified (schema, migration, seed repeatability, builds); Windows local verification pending |
-| 04 | Learning authorization | In progress — secure session API and course-scope RBAC implemented; integration tests added, CI pending |
+| 04 | Learning authorization | CI verified — session API, learner-only registration, token rotation/revocation, trusted-origin checks, and course-scope role tests passed in run #11; Windows local verification pending |
 | 05 | Python grading and content utilities | Not started |
 | 06 | FastAPI learning analytics | Not started |
 | 07 | Progress and assessment engine | Not started |
@@ -48,7 +48,7 @@ All 15 assessments are mandatory. These statuses are conservative. Code in GitHu
 | 09 | Docker LMS environment | In progress |
 | 10 | Git and course-content governance | Not started |
 | 11 | LMS CI/CD | In progress — foundational CI verification workflow added; full security/image/staging/release pipeline remains |
-| 12 | Learning workflow testing | In progress — authentication/session and resource-authorization integration tests added; full learner-workflow suite remains |
+| 12 | Learning workflow testing | In progress — all 9 authentication/authorization integration tests pass in CI; full enrollment/progress/assessment/certificate workflow suite remains |
 | 13 | LMS API documentation | Not started |
 | 14 | LMS deployment | Not started |
 | 15 | LMS incident simulation | Not started |
@@ -93,9 +93,9 @@ For every milestone, record:
 - Automated workflow: `.github/workflows/foundation.yml` runs on pushes and pull requests to `main`.
 - CI starts PostgreSQL 17 and Redis 7, syncs the npm lockfile, installs with `npm ci`, applies migrations twice, seeds twice, checks fixture counts, builds/typechecks workspaces, runs the Express authentication/authorization integration suite, tests FastAPI, and checks Express PostgreSQL readiness.
 - On a push to `main`, CI commits any lockfile changes; pull-request runs never write to the repository.
-- Foundation and database setup passed in GitHub Actions run #7; Windows local execution remains unverified.
+- Foundation and database setup passed in GitHub Actions run #7. The latest full run is #11; it verifies builds, schema migration/seed, nine authentication/authorization tests, FastAPI health, and Express/PostgreSQL readiness. Windows local execution remains unverified.
 
-## Current authentication checkpoint
+## Current delivery checkpoint
 
 - Drizzle typed schema: `packages/database/src/schema.ts`.
 - Initial PostgreSQL migration: `packages/database/drizzle/migrations/0001_initial_schema.sql`.
@@ -104,10 +104,11 @@ For every milestone, record:
 - Data dictionary and integrity decisions: [DATA-MODEL.md](DATA-MODEL.md).
 - Relationship diagram: [ERD.md](ERD.md).
 - Authentication routes: POST /register, POST /login, GET /me, POST /refresh, and POST /logout.
+- Web pages: `/login`, `/register`, and `/workspace` now use these routes and the HttpOnly session cookie.
 - Password hashing: Node scrypt; session cookie: HttpOnly, SHA-256 token hash stored in PostgreSQL, seven-day expiry, rotation, and revocation.
 - Public registration grants only the learner role. Resource helpers enforce course ownership/membership and assessor assignment.
 - Integration tests cover registration, role escalation attempts, session lifecycle, trusted origin, and course-scope permissions.
-- **Pending:** CI run for the new authentication code and tests; local Windows run; email verification and password recovery are not implemented.
+- **Verified in GitHub Actions run #11:** build, typecheck, all 9 authentication/authorization integration tests, FastAPI test, and Express/PostgreSQL readiness. **Pending:** Windows local run, email verification, password recovery, and a privileged-role administration workflow.
 
 ## Our recurring conversation checkpoint
 

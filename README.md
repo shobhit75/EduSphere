@@ -15,7 +15,7 @@ The browser is never the authority for enrollment, progress, grades, attempt lim
 
 ## Current checkpoint
 
-**Foundation and database schema: CI verified. Authentication and authorization: in progress.**
+**Foundation, database schema, and authentication/authorization: CI verified. Learner account screens: in progress.**
 
 This repository was empty at project start. The project charter, delivery sequence, architecture boundaries, and initial service scaffold are being established before domain features.
 
@@ -61,6 +61,9 @@ Local URLs:
 - Express API readiness (includes PostgreSQL): http://localhost:4000/api/v1/health/ready
 - Express API health: http://localhost:4000/api/v1/health
 - Auth API: http://localhost:4000/api/v1/auth
+- Sign in: http://localhost:3000/login
+- Registration: http://localhost:3000/register
+- Learner workspace: http://localhost:3000/workspace
 - FastAPI health: http://localhost:8000/healthz
 - PostgreSQL: localhost:5432
 - Redis: localhost:6379
