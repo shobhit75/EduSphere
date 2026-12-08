@@ -9,6 +9,21 @@ import { assessmentRequest, type AssessmentSummary } from '@/lib/assessment-api'
 
 type AssessmentKind = 'quiz' | 'assignment';
 type ChoiceOption = { text: string; isCorrect: boolean };
+type DraftQuestion = {
+  questionType: 'single_choice' | 'multiple_choice';
+  prompt: string;
+  points: string;
+  options: ChoiceOption[];
+};
+type DraftCriterion = { name: string; description: string; maxPoints: string };
+type DraftDefinition = {
+  attemptLimit: string;
+  passMark: string;
+  timeLimitMinutes: string;
+  requiredForCompletion: boolean;
+  questions: DraftQuestion[];
+  rubricCriteria: DraftCriterion[];
+};
 
 export default function CourseAssessmentsPage() {
   const params = useParams<{ courseId: string }>();
@@ -25,8 +40,8 @@ export default function CourseAssessmentsPage() {
   const [timeLimitMinutes, setTimeLimitMinutes] = useState('');
   const [requiredForCompletion, setRequiredForCompletion] = useState(false);
   const [versioningId, setVersioningId] = useState<string | null>(null);
-  const [draftEditor, setDraftEditor] = useState<{ assessmentId: string; versionId: string; versionNumber: number; title: string } | null>(null);
-  const [draftPayload, setDraftPayload] = useState('');
+  const [draftEditor, setDraftEditor] = useState<{ assessmentId: string; versionId: string; versionNumber: number; title: string; kind: AssessmentKind } | null>(null);
+  const [draftForm, setDraftForm] = useState<DraftDefinition | null>(null);
   const [draftBusy, setDraftBusy] = useState(false);
   const [questionPrompt, setQuestionPrompt] = useState('');
   const [options, setOptions] = useState<ChoiceOption[]>([
@@ -129,6 +144,47 @@ export default function CourseAssessmentsPage() {
     }
   }
 
+  function updateDraftQuestion(index: number, patch: Partial<DraftQuestion>) {
+    setDraftForm((current) => current ? ({
+      ...current,
+      questions: current.questions.map((question, questionIndex) => questionIndex === index ? { ...question, ...patch } : question),
+    }) : current);
+  }
+
+  function updateDraftOption(questionIndex: number, optionIndex: number, patch: Partial<ChoiceOption>) {
+    setDraftForm((current) => current ? ({
+      ...current,
+      questions: current.questions.map((question, currentQuestionIndex) => currentQuestionIndex === questionIndex
+        ? { ...question, options: question.options.map((option, currentOptionIndex) => currentOptionIndex === optionIndex ? { ...option, ...patch } : option) }
+        : question),
+    }) : current);
+  }
+
+  function setDraftCorrectOption(questionIndex: number, optionIndex: number) {
+    setDraftForm((current) => current ? ({
+      ...current,
+      questions: current.questions.map((question, currentQuestionIndex) => {
+        if (currentQuestionIndex !== questionIndex) return question;
+        return {
+          ...question,
+          options: question.options.map((option, currentOptionIndex) => ({
+            ...option,
+            isCorrect: question.questionType === 'single_choice'
+              ? currentOptionIndex === optionIndex
+              : currentOptionIndex === optionIndex ? !option.isCorrect : option.isCorrect,
+          })),
+        };
+      }),
+    }) : current);
+  }
+
+  function updateDraftCriterion(index: number, patch: Partial<DraftCriterion>) {
+    setDraftForm((current) => current ? ({
+      ...current,
+      rubricCriteria: current.rubricCriteria.map((criterion, criterionIndex) => criterionIndex === index ? { ...criterion, ...patch } : criterion),
+    }) : current);
+  }
+
   async function openDraft(item: AssessmentSummary) {
     const draft = item.draftVersion;
     if (!draft) return;
@@ -142,24 +198,24 @@ export default function CourseAssessmentsPage() {
         questions: Array<{ questionType: 'single_choice' | 'multiple_choice'; prompt: string; points: string; options: Array<{ text: string; isCorrect: boolean }> }>;
         rubricCriteria: Array<{ name: string; description: string | null; maxPoints: string }>;
       }>('courses/' + encodeURIComponent(courseId) + '/' + encodeURIComponent(item.id) + '/versions/' + encodeURIComponent(draft.id));
-      setDraftPayload(JSON.stringify({
-        attemptLimit: result.version.attemptLimit,
-        passMark: Number(result.version.passMark),
-        timeLimitMinutes: result.version.timeLimitMinutes,
+      setDraftForm({
+        attemptLimit: String(result.version.attemptLimit),
+        passMark: String(Number(result.version.passMark)),
+        timeLimitMinutes: result.version.timeLimitMinutes === null ? '' : String(result.version.timeLimitMinutes),
         requiredForCompletion: result.version.requiredForCompletion,
         questions: result.questions.map((question) => ({
           questionType: question.questionType,
           prompt: question.prompt,
-          points: Number(question.points),
+          points: String(Number(question.points)),
           options: question.options.map((option) => ({ text: option.text, isCorrect: option.isCorrect })),
         })),
         rubricCriteria: result.rubricCriteria.map((criterion) => ({
           name: criterion.name,
           description: criterion.description ?? '',
-          maxPoints: Number(criterion.maxPoints),
+          maxPoints: String(Number(criterion.maxPoints)),
         })),
-      }, null, 2));
-      setDraftEditor({ assessmentId: item.id, versionId: draft.id, versionNumber: draft.versionNumber, title: item.title });
+      });
+      setDraftEditor({ assessmentId: item.id, versionId: draft.id, versionNumber: draft.versionNumber, title: item.title, kind: item.kind });
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Could not open this assessment draft.');
     } finally {
@@ -167,24 +223,73 @@ export default function CourseAssessmentsPage() {
     }
   }
 
+  function validateDraft(): string | null {
+    if (!draftEditor || !draftForm) return 'Open an assessment draft before saving.';
+    const attemptLimitValue = Number(draftForm.attemptLimit);
+    const passMarkValue = Number(draftForm.passMark);
+    const timeLimitValue = draftForm.timeLimitMinutes === '' ? null : Number(draftForm.timeLimitMinutes);
+    if (!Number.isInteger(attemptLimitValue) || attemptLimitValue < 1 || attemptLimitValue > 20) return 'Allowed attempts must be between 1 and 20.';
+    if (!Number.isFinite(passMarkValue) || passMarkValue < 0 || passMarkValue > 100) return 'Pass mark must be between 0 and 100.';
+    if (timeLimitValue !== null && (!Number.isInteger(timeLimitValue) || timeLimitValue < 1 || timeLimitValue > 600)) return 'Time limit must be between 1 and 600 minutes.';
+    if (draftEditor.kind === 'quiz') {
+      if (draftForm.questions.length < 1 || draftForm.questions.length > 100 || draftForm.rubricCriteria.length > 0) return 'A quiz needs 1–100 questions and no rubric criteria.';
+      for (let index = 0; index < draftForm.questions.length; index += 1) {
+        const question = draftForm.questions[index];
+        if (!question.prompt.trim()) return 'Enter a prompt for question ' + (index + 1) + '.';
+        if (!Number.isFinite(Number(question.points)) || Number(question.points) <= 0) return 'Question ' + (index + 1) + ' needs positive points.';
+        if (question.options.length < 2 || question.options.length > 12 || question.options.some((option) => !option.text.trim())) return 'Question ' + (index + 1) + ' needs 2–12 non-empty options.';
+        const correctCount = question.options.filter((option) => option.isCorrect).length;
+        if ((question.questionType === 'single_choice' && correctCount !== 1) || (question.questionType === 'multiple_choice' && correctCount < 1)) {
+          return question.questionType === 'single_choice'
+            ? 'Choose exactly one correct option for question ' + (index + 1) + '.'
+            : 'Choose at least one correct option for question ' + (index + 1) + '.';
+        }
+      }
+    } else {
+      if (draftForm.questions.length > 0 || draftForm.rubricCriteria.length < 1 || draftForm.rubricCriteria.length > 30) return 'An assignment needs 1–30 rubric criteria and no quiz questions.';
+      for (let index = 0; index < draftForm.rubricCriteria.length; index += 1) {
+        const criterion = draftForm.rubricCriteria[index];
+        if (!criterion.name.trim() || !Number.isFinite(Number(criterion.maxPoints)) || Number(criterion.maxPoints) <= 0) return 'Rubric criterion ' + (index + 1) + ' needs a name and positive maximum points.';
+      }
+    }
+    return null;
+  }
+
   async function saveDraft(publish: boolean) {
-    if (!draftEditor) return;
+    if (!draftEditor || !draftForm) return;
+    const validationError = validateDraft();
+    if (validationError) {
+      setError(validationError);
+      return;
+    }
     setDraftBusy(true);
     setError('');
     setNotice('');
     try {
-      let payload: unknown;
-      try {
-        payload = JSON.parse(draftPayload);
-      } catch {
-        throw new Error('The draft JSON is invalid. Fix the syntax before saving.');
-      }
+      const payload = {
+        attemptLimit: Number(draftForm.attemptLimit),
+        passMark: Number(draftForm.passMark),
+        timeLimitMinutes: draftForm.timeLimitMinutes === '' ? null : Number(draftForm.timeLimitMinutes),
+        requiredForCompletion: draftForm.requiredForCompletion,
+        questions: draftForm.questions.map((question) => ({
+          questionType: question.questionType,
+          prompt: question.prompt,
+          points: Number(question.points),
+          options: question.options.map((option) => ({ text: option.text, isCorrect: option.isCorrect })),
+        })),
+        rubricCriteria: draftForm.rubricCriteria.map((criterion) => ({
+          name: criterion.name,
+          description: criterion.description,
+          maxPoints: Number(criterion.maxPoints),
+        })),
+      };
       const base = 'courses/' + encodeURIComponent(courseId) + '/' + encodeURIComponent(draftEditor.assessmentId) + '/versions/' + encodeURIComponent(draftEditor.versionId);
       await assessmentRequest(base, { method: 'PUT', body: JSON.stringify(payload) });
       if (publish) {
         await assessmentRequest(base + '/publish', { method: 'POST', body: '{}' });
         setNotice('Assessment version ' + draftEditor.versionNumber + ' was published. New attempts now use this version; existing attempts remain pinned to their original version.');
         setDraftEditor(null);
+        setDraftForm(null);
       } else {
         setNotice('Draft version ' + draftEditor.versionNumber + ' was saved. Learners still see the previous published version.');
       }
@@ -276,18 +381,136 @@ export default function CourseAssessmentsPage() {
             <button className="auth-submit" type="submit" disabled={busy || studio?.version.status !== 'published'}>{busy ? 'Publishing…' : 'Publish assessment version 1 ↗'}</button>
             {studio?.version.status !== 'published' && <p className="studio-empty-small">Publish the course before adding an assessment.</p>}
           </form>
-          {draftEditor && (
+          {draftEditor && draftForm && (
             <section className="assessment-builder-block assessment-draft-editor">
-              <p className="eyebrow">Unpublished draft · Version {draftEditor.versionNumber}</p>
-              <h3>{draftEditor.title}</h3>
-              <p>Edit the copied questions/options or rubric and assessment rules as JSON. Saving does not expose this draft to learners.</p>
-              <label className="field"><span>Editable assessment definition</span>
-                <textarea value={draftPayload} onChange={(event) => setDraftPayload(event.target.value)} rows={22} spellCheck={false} className="assessment-draft-json" />
-              </label>
-              <div className="assessment-form-row">
+              <div className="assessment-draft-heading">
+                <div>
+                  <p className="eyebrow">Unpublished draft · Version {draftEditor.versionNumber}</p>
+                  <h3>{draftEditor.title}</h3>
+                  <p>Changes remain private until you publish this version. The current published version stays available to learners.</p>
+                </div>
+                <span className="studio-status">Draft only</span>
+              </div>
+
+              <div className="assessment-draft-settings">
+                <label className="field"><span>Allowed attempts</span>
+                  <input type="number" min="1" max="20" value={draftForm.attemptLimit} onChange={(event) => setDraftForm((current) => current ? { ...current, attemptLimit: event.target.value } : current)} />
+                </label>
+                <label className="field"><span>Pass mark (%)</span>
+                  <input type="number" min="0" max="100" value={draftForm.passMark} onChange={(event) => setDraftForm((current) => current ? { ...current, passMark: event.target.value } : current)} />
+                </label>
+                <label className="field"><span>Time limit (minutes)</span>
+                  <input type="number" min="1" max="600" value={draftForm.timeLimitMinutes} placeholder="No time limit" onChange={(event) => setDraftForm((current) => current ? { ...current, timeLimitMinutes: event.target.value } : current)} />
+                </label>
+                <label className="assessment-required-toggle"><input type="checkbox" checked={draftForm.requiredForCompletion} onChange={(event) => setDraftForm((current) => current ? { ...current, requiredForCompletion: event.target.checked } : current)} /> Required for course completion</label>
+              </div>
+
+              {draftEditor.kind === 'quiz' ? (
+                <div className="assessment-draft-content">
+                  <div className="assessment-draft-section-heading">
+                    <div><p className="eyebrow">Quiz questions</p><h4>{draftForm.questions.length} question{draftForm.questions.length === 1 ? '' : 's'}</h4></div>
+                    <button className="quiet-button" type="button" disabled={draftBusy || draftForm.questions.length >= 100} onClick={() => setDraftForm((current) => current ? ({
+                      ...current,
+                      questions: [...current.questions, {
+                        questionType: 'single_choice',
+                        prompt: '',
+                        points: '1',
+                        options: [{ text: '', isCorrect: true }, { text: '', isCorrect: false }],
+                      }],
+                    }) : current)}>+ Add question</button>
+                  </div>
+                  {draftForm.questions.map((question, questionIndex) => (
+                    <article className="assessment-draft-question" key={questionIndex}>
+                      <div className="assessment-draft-question-title">
+                        <strong>Question {questionIndex + 1}</strong>
+                        <button className="assessment-draft-remove" type="button" disabled={draftBusy || draftForm.questions.length <= 1} onClick={() => setDraftForm((current) => current ? { ...current, questions: current.questions.filter((_, index) => index !== questionIndex) } : current)}>Remove question</button>
+                      </div>
+                      <label className="field"><span>Question prompt</span>
+                        <textarea rows={3} maxLength={10000} value={question.prompt} onChange={(event) => updateDraftQuestion(questionIndex, { prompt: event.target.value })} placeholder="Write the question learners will answer." />
+                      </label>
+                      <div className="assessment-draft-question-settings">
+                        <label className="field"><span>Question type</span>
+                          <select value={question.questionType} onChange={(event) => updateDraftQuestion(questionIndex, { questionType: event.target.value as DraftQuestion['questionType'] })}>
+                            <option value="single_choice">Single correct answer</option>
+                            <option value="multiple_choice">Multiple correct answers</option>
+                          </select>
+                        </label>
+                        <label className="field"><span>Points</span>
+                          <input type="number" min="0.01" step="0.01" value={question.points} onChange={(event) => updateDraftQuestion(questionIndex, { points: event.target.value })} />
+                        </label>
+                      </div>
+                      <div className="assessment-draft-options">
+                        <div className="assessment-draft-section-heading">
+                          <div><strong>Answer options</strong><small>{question.questionType === 'single_choice' ? 'Select one correct answer.' : 'Select every correct answer.'}</small></div>
+                          <button className="quiet-button" type="button" disabled={draftBusy || question.options.length >= 12} onClick={() => setDraftForm((current) => current ? ({
+                            ...current,
+                            questions: current.questions.map((item, index) => index === questionIndex && item.options.length < 12
+                              ? { ...item, options: [...item.options, { text: '', isCorrect: false }] }
+                              : item),
+                          }) : current)}>+ Add option</button>
+                        </div>
+                        {question.options.map((option, optionIndex) => (
+                          <div className="assessment-draft-option" key={optionIndex}>
+                            <span className="assessment-draft-option-label">{String.fromCharCode(65 + optionIndex)}</span>
+                            <label className="field"><span className="sr-only">Option {optionIndex + 1}</span>
+                              <input value={option.text} maxLength={2000} onChange={(event) => updateDraftOption(questionIndex, optionIndex, { text: event.target.value })} placeholder={'Answer option ' + (optionIndex + 1)} />
+                            </label>
+                            <label className="assessment-correct-choice">
+                              <input
+                                type={question.questionType === 'single_choice' ? 'radio' : 'checkbox'}
+                                name={'draft-correct-' + questionIndex}
+                                checked={option.isCorrect}
+                                onChange={() => setDraftCorrectOption(questionIndex, optionIndex)}
+                              />
+                              Correct
+                            </label>
+                            <button className="assessment-draft-remove-icon" type="button" aria-label={'Remove option ' + (optionIndex + 1)} title="Remove option" disabled={draftBusy || question.options.length <= 2} onClick={() => setDraftForm((current) => current ? ({
+                              ...current,
+                              questions: current.questions.map((item, index) => index === questionIndex
+                                ? { ...item, options: item.options.filter((_, currentOptionIndex) => currentOptionIndex !== optionIndex) }
+                                : item),
+                            }) : current)}>×</button>
+                          </div>
+                        ))}
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              ) : (
+                <div className="assessment-draft-content">
+                  <div className="assessment-draft-section-heading">
+                    <div><p className="eyebrow">Assignment grading</p><h4>{draftForm.rubricCriteria.length} rubric criterion{draftForm.rubricCriteria.length === 1 ? '' : 'a'}</h4></div>
+                    <button className="quiet-button" type="button" disabled={draftBusy || draftForm.rubricCriteria.length >= 30} onClick={() => setDraftForm((current) => current ? ({
+                      ...current,
+                      rubricCriteria: [...current.rubricCriteria, { name: '', description: '', maxPoints: '5' }],
+                    }) : current)}>+ Add criterion</button>
+                  </div>
+                  {draftForm.rubricCriteria.map((criterion, criterionIndex) => (
+                    <article className="assessment-draft-criterion" key={criterionIndex}>
+                      <div className="assessment-draft-question-title">
+                        <strong>Criterion {criterionIndex + 1}</strong>
+                        <button className="assessment-draft-remove" type="button" disabled={draftBusy || draftForm.rubricCriteria.length <= 1} onClick={() => setDraftForm((current) => current ? { ...current, rubricCriteria: current.rubricCriteria.filter((_, index) => index !== criterionIndex) } : current)}>Remove criterion</button>
+                      </div>
+                      <div className="assessment-draft-criterion-fields">
+                        <label className="field"><span>Criterion name</span>
+                          <input value={criterion.name} maxLength={180} onChange={(event) => updateDraftCriterion(criterionIndex, { name: event.target.value })} placeholder="e.g. Technical accuracy" />
+                        </label>
+                        <label className="field"><span>Maximum points</span>
+                          <input type="number" min="0.01" step="0.01" value={criterion.maxPoints} onChange={(event) => updateDraftCriterion(criterionIndex, { maxPoints: event.target.value })} />
+                        </label>
+                      </div>
+                      <label className="field"><span>Description / grading guidance</span>
+                        <textarea rows={2} maxLength={4000} value={criterion.description} onChange={(event) => updateDraftCriterion(criterionIndex, { description: event.target.value })} placeholder="Describe what a strong submission should demonstrate." />
+                      </label>
+                    </article>
+                  ))}
+                </div>
+              )}
+
+              <div className="assessment-draft-actions">
                 <button className="quiet-button" type="button" disabled={draftBusy} onClick={() => saveDraft(false)}>{draftBusy ? 'Saving…' : 'Save draft'}</button>
                 <button className="auth-submit" type="button" disabled={draftBusy} onClick={() => saveDraft(true)}>{draftBusy ? 'Publishing…' : 'Save and publish version ↗'}</button>
-                <button className="quiet-button" type="button" disabled={draftBusy} onClick={() => setDraftEditor(null)}>Close editor</button>
+                <button className="quiet-button" type="button" disabled={draftBusy} onClick={() => { setDraftEditor(null); setDraftForm(null); }}>Close editor</button>
               </div>
             </section>
           )}

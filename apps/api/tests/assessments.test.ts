@@ -391,15 +391,28 @@ describe('versioned assessment attempts, submissions, and grading', () => {
         passMark: 60,
         timeLimitMinutes: 1,
         requiredForCompletion: true,
-        questions: [{
-          questionType: 'single_choice',
-          prompt: 'Which answer is correct in the revised draft?',
-          points: 2,
-          options: [
-            { text: 'Revised correct answer', isCorrect: true },
-            { text: 'Revised distractor', isCorrect: false },
-          ],
-        }],
+        questions: [
+          {
+            questionType: 'single_choice',
+            prompt: 'Which answer is correct in the revised draft?',
+            points: 2,
+            options: [
+              { text: 'Revised correct answer', isCorrect: true },
+              { text: 'Revised distractor', isCorrect: false },
+              { text: 'Another distractor', isCorrect: false },
+            ],
+          },
+          {
+            questionType: 'multiple_choice',
+            prompt: 'Which items belong to the set?',
+            points: 3,
+            options: [
+              { text: 'First correct choice', isCorrect: true },
+              { text: 'Incorrect choice', isCorrect: false },
+              { text: 'Second correct choice', isCorrect: true },
+            ],
+          },
+        ],
         rubricCriteria: [],
       })
       .expect(200);
@@ -508,9 +521,11 @@ describe('versioned assessment attempts, submissions, and grading', () => {
       .get('/api/v1/assessments/attempts/' + attemptId)
       .set('Cookie', learner.cookie)
       .expect(200);
-    expect(attemptPage.body.data.questions).toHaveLength(1);
+    expect(attemptPage.body.data.questions).toHaveLength(2);
     expect(attemptPage.body.data.questions[0].prompt).toBe('Which answer is correct in the revised draft?');
-    expect(attemptPage.body.data.questions[0].options).toHaveLength(2);
+    expect(attemptPage.body.data.questions[0].options).toHaveLength(3);
+    expect(attemptPage.body.data.questions[1].prompt).toBe('Which items belong to the set?');
+    expect(attemptPage.body.data.questions[1].options).toHaveLength(3);
     expect(attemptPage.body.data.attempt.expiresAt).toBeTruthy();
 
     await db.update(assessmentAttempts).set({
@@ -539,6 +554,78 @@ describe('versioned assessment attempts, submissions, and grading', () => {
       .send({})
       .expect(201);
     expect(versionOneId).not.toBe(second.body.data.version.id);
+  });
+
+  it('edits copied assignment rubric criteria before publishing the next assessment version', async () => {
+    const instructor = await createSignedInUser('instructor');
+    const learner = await createSignedInUser('learner');
+    const { course } = await createPublishedCourse(instructor.cookie);
+    const enrollment = await enrollLearner(course.id, learner.cookie);
+
+    const created = await request(app)
+      .post('/api/v1/assessments/courses/' + course.id)
+      .set('Origin', webOrigin)
+      .set('Cookie', instructor.cookie)
+      .send({
+        kind: 'assignment',
+        title: 'Versioned rubric task',
+        attemptLimit: 2,
+        rubricCriteria: [{ name: 'Accuracy', description: 'Correct concepts', maxPoints: 10 }],
+      })
+      .expect(201);
+    const assessmentId = created.body.data.assessment.id;
+
+    const draft = await request(app)
+      .post('/api/v1/assessments/courses/' + course.id + '/' + assessmentId + '/versions')
+      .set('Origin', webOrigin)
+      .set('Cookie', instructor.cookie)
+      .send({ passMark: 70 })
+      .expect(201);
+    const draftPath = '/api/v1/assessments/courses/' + course.id + '/' + assessmentId + '/versions/' + draft.body.data.version.id;
+
+    await request(app)
+      .put(draftPath)
+      .set('Origin', webOrigin)
+      .set('Cookie', instructor.cookie)
+      .send({
+        attemptLimit: 2,
+        passMark: 70,
+        timeLimitMinutes: null,
+        requiredForCompletion: true,
+        questions: [],
+        rubricCriteria: [
+          { name: 'Technical accuracy', description: 'Use correct terminology and reasoning.', maxPoints: 8 },
+          { name: 'Evidence and examples', description: 'Support the explanation with examples.', maxPoints: 12 },
+        ],
+      })
+      .expect(200);
+
+    await request(app)
+      .post(draftPath + '/publish')
+      .set('Origin', webOrigin)
+      .set('Cookie', instructor.cookie)
+      .send({})
+      .expect(200);
+
+    const learnerList = await request(app)
+      .get('/api/v1/assessments/enrollments/' + enrollment.id)
+      .set('Cookie', learner.cookie)
+      .expect(200);
+    expect(learnerList.body.data.assessments[0].assessmentVersionId).toBe(draft.body.data.version.id);
+
+    const attempt = await request(app)
+      .post('/api/v1/assessments/enrollments/' + enrollment.id + '/' + draft.body.data.version.id + '/attempts')
+      .set('Origin', webOrigin)
+      .set('Cookie', learner.cookie)
+      .send({})
+      .expect(201);
+    const attemptPage = await request(app)
+      .get('/api/v1/assessments/attempts/' + attempt.body.data.attempt.id)
+      .set('Cookie', learner.cookie)
+      .expect(200);
+    expect(attemptPage.body.data.rubric).toHaveLength(2);
+    expect(attemptPage.body.data.rubric[0].name).toBe('Technical accuracy');
+    expect(Number(attemptPage.body.data.rubric[1].maxPoints)).toBe(12);
   });
 
   it('requires all lessons and required assessments before completion and issues an idempotent verifiable certificate', async () => {

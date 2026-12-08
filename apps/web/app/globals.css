@@ -451,3 +451,46 @@ h2 { margin: 0; font-size: clamp(27px, 3vw, 38px); letter-spacing: -0.045em; lin
   .learning-certificate-issued { align-items: flex-start; flex-direction: column; }
   .learning-certificate-button { width: 100%; }
 }
+
+
+/* Visual assessment-version draft builder */
+.assessment-draft-editor { margin-top: 22px; padding: 20px; gap: 18px; }
+.assessment-draft-heading, .assessment-draft-section-heading, .assessment-draft-question-title { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+.assessment-draft-heading { align-items: flex-start; }
+.assessment-draft-heading h3 { margin: 4px 0 7px; font-size: 19px; }
+.assessment-draft-heading p:not(.eyebrow) { max-width: 620px; margin: 0; color: var(--muted); font-size: 11px; line-height: 1.6; }
+.assessment-draft-heading .studio-status { flex: 0 0 auto; }
+.assessment-draft-settings { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; padding: 15px; background: #fff; border: 1px solid var(--line); border-radius: 9px; }
+.assessment-draft-settings .assessment-required-toggle { grid-column: 1 / -1; }
+.assessment-draft-content { display: flex; flex-direction: column; gap: 13px; }
+.assessment-draft-section-heading { align-items: center; }
+.assessment-draft-section-heading h4 { margin: 3px 0 0; font-size: 15px; }
+.assessment-draft-section-heading small { display: block; margin-top: 4px; color: var(--muted); font-size: 10px; }
+.assessment-draft-question, .assessment-draft-criterion { display: flex; flex-direction: column; gap: 13px; padding: 16px; background: #fff; border: 1px solid var(--line); border-radius: 9px; }
+.assessment-draft-question-title strong { font-size: 12px; }
+.assessment-draft-remove { padding: 5px 8px; color: #963d31; background: #fff5f2; border: 1px solid #f0d5cf; border-radius: 6px; font-size: 10px; font-weight: 700; cursor: pointer; }
+.assessment-draft-remove:disabled, .assessment-draft-remove-icon:disabled { opacity: .4; cursor: not-allowed; }
+.assessment-draft-question-settings, .assessment-draft-criterion-fields { display: grid; grid-template-columns: minmax(0, 1fr) 140px; gap: 12px; }
+.assessment-draft-options { display: flex; flex-direction: column; gap: 9px; padding: 13px; background: #f8faf7; border: 1px solid var(--line); border-radius: 8px; }
+.assessment-draft-option { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto 30px; align-items: end; gap: 9px; }
+.assessment-draft-option-label { display: grid; place-items: center; width: 26px; height: 34px; color: var(--green-dark); background: #e8efe9; border-radius: 6px; font-size: 10px; font-weight: 800; }
+.assessment-draft-option .field { min-width: 0; }
+.assessment-draft-option .field input { width: 100%; }
+.assessment-draft-option .assessment-correct-choice { padding-bottom: 9px; }
+.assessment-draft-remove-icon { width: 30px; height: 34px; color: #963d31; background: #fff; border: 1px solid #f0d5cf; border-radius: 6px; font-size: 19px; line-height: 1; cursor: pointer; }
+.assessment-draft-criterion-fields { grid-template-columns: minmax(0, 1fr) 140px; }
+.assessment-draft-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; padding-top: 4px; }
+.assessment-draft-actions .auth-submit { width: auto; margin: 0; padding: 0 16px; }
+.assessment-draft-actions .quiet-button { align-self: auto; }
+@media (max-width: 720px) {
+  .assessment-draft-editor { padding: 14px; }
+  .assessment-draft-heading { flex-direction: column; }
+  .assessment-draft-settings { grid-template-columns: 1fr 1fr; }
+  .assessment-draft-settings .assessment-required-toggle { grid-column: 1 / -1; }
+  .assessment-draft-option { grid-template-columns: 26px minmax(0, 1fr) 30px; }
+  .assessment-draft-option .assessment-correct-choice { grid-column: 2; grid-row: 2; padding: 0 0 5px; }
+  .assessment-draft-option .assessment-draft-remove-icon { grid-column: 3; grid-row: 1 / span 2; align-self: center; }
+  .assessment-draft-question-settings, .assessment-draft-criterion-fields { grid-template-columns: 1fr; }
+  .assessment-draft-actions { align-items: stretch; flex-direction: column; }
+  .assessment-draft-actions .auth-submit, .assessment-draft-actions .quiet-button { width: 100%; }
+}
