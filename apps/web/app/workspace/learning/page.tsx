@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { learningRequest, type LearningEnrollment } from '@/lib/learning-api';
 
 export default function MyLearningPage() {
+  const router = useRouter();
   const [enrollments, setEnrollments] = useState<LearningEnrollment[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
