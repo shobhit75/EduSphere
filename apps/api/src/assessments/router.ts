@@ -578,7 +578,8 @@ router.put('/courses/:courseId/:assessmentId/versions/:versionId', ...requireCou
         INVALID_QUIZ_CONTENT: 'A quiz draft needs 1–100 valid choice questions, each with 2–12 options and the correct number of answers.',
         INVALID_ASSIGNMENT_CONTENT: 'An assignment draft needs 1–30 valid rubric criteria and no quiz questions.',
       };
-      response.status(status).json({ error: { code: result.error, message: messages[result.error] } });
+      const errorCode = result.error ?? 'INVALID_QUIZ_CONTENT';
+      response.status(status).json({ error: { code: errorCode, message: messages[errorCode] } });
       return;
     }
     response.status(200).json({ data: { version: result.version, saved: true } });
