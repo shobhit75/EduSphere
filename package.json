@@ -1,0 +1,17 @@
+{
+  "name": "edusphere",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": ["apps/web", "apps/api"],
+  "scripts": {
+    "dev": "concurrently -k \"npm run dev --workspace @edusphere/web\" \"npm run dev --workspace @edusphere/api\"",
+    "dev:web": "npm run dev --workspace @edusphere/web",
+    "dev:api": "npm run dev --workspace @edusphere/api",
+    "build": "npm run build --workspace @edusphere/web && npm run build --workspace @edusphere/api",
+    "typecheck": "npm run typecheck --workspace @edusphere/web && npm run typecheck --workspace @edusphere/api"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.1"
+  },
+  "engines": { "node": ">=20.9.0" }
+}

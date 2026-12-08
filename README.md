@@ -1,3 +1,72 @@
 # EduSphere
 
-A learning-management platform. Project roadmap and architecture will be documented under docs/.
+EduSphere is a learning-management platform for learners, instructors, course authors, assessors, and administrators. It is being developed both as a usable product and as the implementation of Orion LMS Project 05.
+
+## The product journey
+
+1. An instructor creates and publishes a course with topics, lessons, and an assessment.
+2. A learner discovers the course and enrolls.
+3. The learner studies lessons; the server records progress and enforces prerequisites.
+4. The learner submits an assessment or assignment.
+5. An authorized assessor grades the work and provides feedback.
+6. The platform determines certificate eligibility from persisted, server-verified results.
+
+The browser is never the authority for enrollment, progress, grades, attempt limits, or certificates.
+
+## Current checkpoint
+
+**Phase 0 — project foundation: established. Phase 1 — runnable application foundation: in progress.**
+
+This repository was empty at project start. The project charter, delivery sequence, architecture boundaries, and initial service scaffold are being established before domain features.
+
+- [Delivery roadmap and all 15 assessment mappings](docs/PROJECT-ROADMAP.md)
+- [Architecture and data ownership](docs/ARCHITECTURE.md)
+
+## Technology baseline
+
+| Area | Technology |
+| --- | --- |
+| Web application | Next.js App Router, React, TypeScript, Tailwind CSS |
+| Primary business API | Node.js, Express, TypeScript, REST |
+| Processing and analytics | Python, FastAPI, Pydantic, pytest |
+| System of record | PostgreSQL |
+| Cache and asynchronous jobs | Redis, BullMQ |
+| Frontend state and forms | TanStack Query; schema-based validation |
+| Automated testing | Vitest/Jest, React Testing Library, Supertest, pytest, HTTPX, Playwright |
+| Delivery | Docker, Docker Compose, GitHub Actions |
+| API contract | OpenAPI/Swagger and Postman |
+| Hosting | Cloud VM or managed hosting, HTTPS, reverse proxy, backups and monitoring |
+
+The web scaffold starts on the maintained Next.js 16 line. Exact installed versions will be recorded in the npm lockfile once dependencies are installed. See the [official Next.js support policy](https://nextjs.org/support-policy).
+
+## Local development
+
+Prerequisites: Node.js 24 or a compatible supported Node.js release, npm, Python 3.12+, and Docker Desktop with Docker Compose.
+
+1. Copy .env.example to .env and change the local-only database password.
+2. Start PostgreSQL and Redis with Docker Compose.
+3. Run npm install from the repository root.
+4. Run npm run dev to start the web app and Express API.
+5. In another terminal, create a Python virtual environment in services/analytics, install requirements.txt, then run uvicorn app.main:app --reload --port 8000.
+
+Local URLs:
+- Web: http://localhost:3000
+- Express API health: http://localhost:4000/api/v1/health
+- FastAPI health: http://localhost:8000/healthz
+- PostgreSQL: localhost:5432
+- Redis: localhost:6379
+
+The initial health endpoints only report that their respective processes are running. They do not yet prove database readiness or business functionality.
+
+## Product and engineering principles
+
+- **Server-authoritative rules:** permissions, enrollment, course access, prerequisite evaluation, attempt policies, grades, and certificates are checked by the API.
+- **Traceable learning records:** preserve assessment versions, attempts, submissions, rubric scores, grade changes, and certificate issuance history.
+- **Safe retries:** duplicate submissions, webhook deliveries, and background jobs must not create duplicate business effects.
+- **Accessible by default:** responsive layouts, semantic controls, keyboard support, and clear loading, empty, and error states.
+- **Honest integration status:** sandbox, mock, and production integrations are labelled accurately.
+- **Evidence before completion:** tests, documentation, a repeatable demonstration, and CI results are required for each milestone.
+
+## Security and responsible use
+
+Use synthetic learner data and sandbox integrations during development. Never commit credentials, real identity documents, or sensitive learner records. A successful local demo is not a claim of production security or regulatory compliance.
