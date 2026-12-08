@@ -96,7 +96,8 @@ export function requireCourseManager(parameterName = 'courseId'): RequestHandler
         response.status(401).json({ error: { code: 'UNAUTHENTICATED', message: 'Sign in is required.' } });
         return;
       }
-      const courseId = request.params[parameterName];
+      const parameterValue = request.params[parameterName];
+      const courseId = typeof parameterValue === 'string' ? parameterValue : undefined;
       if (!courseId || !(await canManageCourse(request.auth, courseId))) {
         response.status(403).json({ error: { code: 'FORBIDDEN', message: 'You cannot manage this course.' } });
         return;
@@ -115,7 +116,8 @@ export function requireCourseAssessor(parameterName = 'courseId'): RequestHandle
         response.status(401).json({ error: { code: 'UNAUTHENTICATED', message: 'Sign in is required.' } });
         return;
       }
-      const courseId = request.params[parameterName];
+      const parameterValue = request.params[parameterName];
+      const courseId = typeof parameterValue === 'string' ? parameterValue : undefined;
       if (!courseId || !(await canAssessCourse(request.auth, courseId))) {
         response.status(403).json({ error: { code: 'FORBIDDEN', message: 'You are not assigned to assess this course.' } });
         return;
