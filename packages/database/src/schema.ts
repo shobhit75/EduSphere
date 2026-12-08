@@ -166,6 +166,7 @@ export const enrollments = pgTable('enrollments', {
   foreignKey({ columns: [table.courseVersionId, table.courseId], foreignColumns: [courseVersions.id, courseVersions.courseId], name: 'enrollments_course_version_course_fk' }).onDelete('restrict'),
   uniqueIndex('enrollments_user_version_uq').on(table.userId, table.courseVersionId),
   uniqueIndex('enrollments_id_user_version_uq').on(table.id, table.userId, table.courseVersionId),
+  uniqueIndex('enrollments_id_version_uq').on(table.id, table.courseVersionId),
   uniqueIndex('enrollments_id_course_version_uq').on(table.id, table.courseId, table.courseVersionId),
   index('enrollments_user_status_idx').on(table.userId, table.status),
   index('enrollments_course_status_idx').on(table.courseId, table.status),

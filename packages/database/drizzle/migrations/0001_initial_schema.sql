@@ -154,6 +154,7 @@ CREATE TABLE enrollments (
     REFERENCES course_versions(id, course_id) ON DELETE RESTRICT,
   CONSTRAINT enrollments_user_version_uq UNIQUE (user_id, course_version_id),
   CONSTRAINT enrollments_id_user_version_uq UNIQUE (id, user_id, course_version_id),
+  CONSTRAINT enrollments_id_version_uq UNIQUE (id, course_version_id),
   CONSTRAINT enrollments_id_course_version_uq UNIQUE (id, course_id, course_version_id)
 );
 CREATE INDEX enrollments_user_status_idx ON enrollments (user_id, status);
