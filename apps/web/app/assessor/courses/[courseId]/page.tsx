@@ -52,10 +52,14 @@ export default function AssessorCourseQueuePage() {
           return;
         }
         setUser(session.user);
-        const result = await assessmentRequest<{ submissions: QueueItem[] }>('courses/' + encodeURIComponent(courseId) + '/submissions');
-        if (active) setQueue(result.submissions);
-      }).catch((reason: unknown) => {
-        if (active) setError(reason instanceof Error ? reason.message : 'Could not load this grading queue.');
+        try {
+          const result = await assessmentRequest<{ submissions: QueueItem[] }>('courses/' + encodeURIComponent(courseId) + '/submissions');
+          if (active) setQueue(result.submissions);
+        } catch (reason) {
+          if (active) setError(reason instanceof Error ? reason.message : 'Could not load this grading queue.');
+        }
+      }).catch(() => {
+        if (active) router.replace('/login');
       }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [courseId, router]);
