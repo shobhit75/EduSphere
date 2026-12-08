@@ -46,7 +46,9 @@ The browser presents data and collects input. Express owns business transactions
 - Express remains responsible for persisting authoritative results and enforcing who may request or apply them.
 
 ### PostgreSQL
-PostgreSQL is the system of record. Initial domain groups will include:
+PostgreSQL is the system of record. The TypeScript API accesses it through Drizzle ORM and node-postgres. The typed schema lives in `packages/database/src/schema.ts`; reviewed SQL migrations live in `packages/database/drizzle/migrations/`. The migration runner uses per-file transactions, SHA-256 checksums, and an advisory lock. See [DATA-MODEL.md](DATA-MODEL.md) and [ERD.md](ERD.md).
+
+Initial domain groups include:
 - Identity and access: users, roles/permissions, sessions, and audit events.
 - Course authoring: courses, course versions, topics, lessons, prerequisites, and content assets.
 - Learning: enrollments, progress records, and activity history.
@@ -80,6 +82,7 @@ The exact permission matrix will be added with the authorization milestone and t
 - Include request/correlation IDs in structured logs and error responses.
 - Document endpoints and examples in OpenAPI; maintain a Postman collection.
 - Use database constraints and transactions for invariants that must hold under concurrent requests.
+- Treat published course and assessment versions as immutable; create new versions for edits.
 
 ## Local service addresses
 
@@ -87,13 +90,15 @@ The exact permission matrix will be added with the authorization milestone and t
 | --- | --- |
 | Next.js | http://localhost:3000 |
 | Express | http://localhost:4000 |
+| Express liveness | http://localhost:4000/api/v1/health/live |
+| Express readiness | http://localhost:4000/api/v1/health/ready |
 | Express health | http://localhost:4000/api/v1/health |
 | FastAPI | http://localhost:8000 |
 | FastAPI health | http://localhost:8000/healthz |
 | PostgreSQL | localhost:5432 |
 | Redis | localhost:6379 |
 
-Health endpoints in the foundation scaffold are process checks only. Database and queue readiness checks will be added once the API starts using those dependencies.
+Express readiness now verifies PostgreSQL with a lightweight query. Redis/BullMQ readiness is not implemented yet. FastAPI health currently reports process availability only.
 
 ## Trust boundaries and secrets
 

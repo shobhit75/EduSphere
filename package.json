@@ -2,13 +2,18 @@
   "name": "edusphere",
   "private": true,
   "version": "0.1.0",
-  "workspaces": ["apps/web", "apps/api"],
+  "workspaces": ["apps/web", "apps/api", "packages/database"],
   "scripts": {
+    "predev": "npm run build --workspace @edusphere/database",
     "dev": "concurrently -k \"npm run dev --workspace @edusphere/web\" \"npm run dev --workspace @edusphere/api\"",
     "dev:web": "npm run dev --workspace @edusphere/web",
     "dev:api": "npm run dev --workspace @edusphere/api",
-    "build": "npm run build --workspace @edusphere/web && npm run build --workspace @edusphere/api",
-    "typecheck": "npm run typecheck --workspace @edusphere/web && npm run typecheck --workspace @edusphere/api"
+    "build": "npm run build --workspace @edusphere/database && npm run build --workspace @edusphere/web && npm run build --workspace @edusphere/api",
+    "pretypecheck": "npm run build --workspace @edusphere/database",
+    "typecheck": "npm run typecheck --workspace @edusphere/web && npm run typecheck --workspace @edusphere/api && npm run typecheck --workspace @edusphere/database",
+    "db:generate": "npm run generate --workspace @edusphere/database",
+    "db:migrate": "npm run migrate --workspace @edusphere/database",
+    "db:seed": "npm run seed --workspace @edusphere/database"
   },
   "devDependencies": {
     "concurrently": "^9.2.1"

@@ -16,7 +16,7 @@ This roadmap is the working source of truth for what we are building, in what or
 | --- | --- | --- |
 | 0. Product definition | Define users, workflows, scope, constraints, and architecture | User journeys and architecture boundaries are documented |
 | 1. Engineering foundation | Create web, API, Python service, local infrastructure, environment rules, and CI baseline | All services start locally; health, type, and lint checks work |
-| 2. Domain data model | Design PostgreSQL entities, relations, constraints, indexes, migrations, and seed data | ER diagram and migrations match the learning domain |
+| 2. Domain data model | Design PostgreSQL entities, relations, constraints, indexes, migrations, and seed data | ER diagram and migrations match the learning domain (currently implemented; local validation pending) |
 | 3. Identity and authorization | Add sign-in/session lifecycle, role permissions, course ownership, enrollment checks, and resource access | Negative authorization tests prove users cannot cross boundaries |
 | 4. Course authoring and learner UI | Build catalog, instructor authoring, learner dashboard, lesson player, assessment and assignment screens, admin reporting | Key screens work responsively with loading, empty, validation, and error states |
 | 5. Core learning APIs | Implement course/topic/lesson, enrollment, progress, attempt, submission, grading, feedback, and certificate REST modules | API contracts and integration tests cover the main flows |
@@ -33,13 +33,13 @@ This roadmap is the working source of truth for what we are building, in what or
 
 ## Orion handbook assessment crosswalk
 
-All 15 assessments are mandatory. These statuses are conservative because the repository was empty at project start.
+All 15 assessments are mandatory. These statuses are conservative. Code in GitHub is not marked verified until a clean local run and required tests pass.
 
 | Assessment | Scope | Status |
 | --- | --- | --- |
 | 01 | Learner and author frontend | Not started |
 | 02 | LMS backend APIs | Not started |
-| 03 | Learning data model | Not started |
+| 03 | Learning data model | In progress — schema, SQL migration, ERD, and synthetic seed committed; local migration verification pending |
 | 04 | Learning authorization | Not started |
 | 05 | Python grading and content utilities | Not started |
 | 06 | FastAPI learning analytics | Not started |
@@ -87,6 +87,16 @@ For every milestone, record:
 5. Screenshots or recording, API examples, logs, or deployment URL.
 6. Known limitations and whether any integration is mocked or sandbox-only.
 7. Commit and pull-request links.
+
+## Current database-model checkpoint
+
+- Drizzle typed schema: `packages/database/src/schema.ts`.
+- Initial PostgreSQL migration: `packages/database/drizzle/migrations/0001_initial_schema.sql`.
+- Migration runner: `npm run db:migrate` (transaction per file, checksum verification, advisory lock).
+- Synthetic starter fixtures: `npm run db:seed`.
+- Data dictionary and integrity decisions: [DATA-MODEL.md](DATA-MODEL.md).
+- Relationship diagram: [ERD.md](ERD.md).
+- **Not yet verified:** npm install, TypeScript compilation, migration against local PostgreSQL, seed idempotency, API readiness response.
 
 ## Our recurring conversation checkpoint
 

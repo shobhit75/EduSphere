@@ -21,6 +21,8 @@ This repository was empty at project start. The project charter, delivery sequen
 
 - [Delivery roadmap and all 15 assessment mappings](docs/PROJECT-ROADMAP.md)
 - [Architecture and data ownership](docs/ARCHITECTURE.md)
+- [PostgreSQL data model](docs/DATA-MODEL.md)
+- [Entity relationship diagram](docs/ERD.md)
 
 ## Technology baseline
 
@@ -44,19 +46,23 @@ The web scaffold starts on the maintained Next.js 16 line. Exact installed versi
 Prerequisites: Node.js 24 or a compatible supported Node.js release, npm, Python 3.12+, and Docker Desktop with Docker Compose.
 
 1. Copy .env.example to .env and change the local-only database password.
-2. Start PostgreSQL and Redis with Docker Compose.
-3. Run npm install from the repository root.
-4. Run npm run dev to start the web app and Express API.
-5. In another terminal, create a Python virtual environment in services/analytics, install requirements.txt, then run uvicorn app.main:app --reload --port 8000.
+2. Start PostgreSQL and Redis with `docker compose up -d`.
+3. Run `npm install` from the repository root.
+4. Apply the database schema with `npm run db:migrate`.
+5. Insert synthetic demo data with `npm run db:seed`.
+6. Run `npm run dev` to start the web app and Express API. The database package is built automatically first.
+7. In another terminal, create a Python virtual environment in `services/analytics`, install `requirements.txt`, then run `uvicorn app.main:app --reload --port 8000`.
 
 Local URLs:
 - Web: http://localhost:3000
+- Express API liveness: http://localhost:4000/api/v1/health/live
+- Express API readiness (includes PostgreSQL): http://localhost:4000/api/v1/health/ready
 - Express API health: http://localhost:4000/api/v1/health
 - FastAPI health: http://localhost:8000/healthz
 - PostgreSQL: localhost:5432
 - Redis: localhost:6379
 
-The initial health endpoints only report that their respective processes are running. They do not yet prove database readiness or business functionality.
+Express readiness now checks PostgreSQL connectivity. The FastAPI health endpoint is still a process check. These endpoints do not yet prove LMS business functionality.
 
 ## Product and engineering principles
 
