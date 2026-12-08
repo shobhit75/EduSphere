@@ -153,7 +153,10 @@ export default function LearningCoursePage() {
                 ) : assessment.latestAttempt?.status === 'submitted' ? (
                   <span className="studio-status">Awaiting grading</span>
                 ) : assessment.latestAttempt?.status === 'graded' ? (
-                  <div className="learning-assessment-result"><strong>{assessment.latestAttempt.score ?? '0'} points</strong><span>{assessment.latestAttempt.passed ? 'Passed' : 'Not passed'}</span></div>
+                  <>
+                    <div className="learning-assessment-result"><strong>{assessment.latestAttempt.score ?? '0'} points</strong><span>{assessment.latestAttempt.passed ? 'Passed' : 'Not passed'}</span></div>
+                    {assessment.canStartAttempt && <button className="quiet-button learning-assessment-retry" type="button" onClick={() => startAssessment(assessment.assessmentVersionId)} disabled={assessmentBusyId !== null}>{assessmentBusyId === assessment.assessmentVersionId ? 'Starting…' : 'Start another attempt ↗'}</button>}
+                  </>
                 ) : assessment.canStartAttempt ? (
                   <button className="auth-submit" type="button" onClick={() => startAssessment(assessment.assessmentVersionId)} disabled={assessmentBusyId !== null}>{assessmentBusyId === assessment.assessmentVersionId ? 'Starting…' : 'Start assessment ↗'}</button>
                 ) : <span className="studio-status">Attempt limit reached</span>}
