@@ -367,8 +367,9 @@ router.post('/enrollments/:enrollmentId/:assessmentVersionId/attempts', ...requi
         ASSESSMENT_NOT_FOUND: { status: 404, message: 'This assessment is not available in the enrolled course version.' },
         ATTEMPT_LIMIT_REACHED: { status: 409, message: 'You have used all attempts allowed for this assessment.' },
       };
-      const error = messages[result.error];
-      response.status(error.status).json({ error: { code: result.error, message: error.message } });
+      const errorCode = result.error as keyof typeof messages;
+      const error = messages[errorCode] ?? { status: 500, message: 'The assessment request could not be completed.' };
+      response.status(error.status).json({ error: { code: errorCode, message: error.message } });
       return;
     }
 
@@ -563,7 +564,8 @@ router.post('/attempts/:attemptId/submit', ...requireLearner, requireTrustedOrig
         INVALID_ANSWERS: 'Answers must reference valid questions and options from this assessment.',
         DUPLICATE_QUESTION_ANSWER: 'Provide at most one answer per question.',
       };
-      response.status(statuses[result.error]).json({ error: { code: result.error, message: messages[result.error] } });
+      const errorCode = result.error as keyof typeof statuses;
+      response.status(statuses[errorCode] ?? 500).json({ error: { code: errorCode, message: messages[errorCode] ?? 'The assessment request could not be completed.' } });
       return;
     }
 
@@ -656,6 +658,55 @@ router.get('/courses/:courseId/submissions', requireAuthenticatedUser, requireCo
   }
 });
 
+router.get('/courses/:courseId/submissions/:attemptId', requireAuthenticatedUser, requireCourseAssessor(), async (request, response, next) => {
+  try {
+    const courseId = request.params.courseId as string;
+    const attemptId = request.params.attemptId as string;
+    const [record] = await db.select({
+      attemptId: assessmentAttempts.id,
+      attemptNumber: assessmentAttempts.attemptNumber,
+      status: assessmentAttempts.status,
+      submittedAt: assessmentAttempts.submittedAt,
+      score: assessmentAttempts.score,
+      maxScore: assessmentAttempts.maxScore,
+      passed: assessmentAttempts.passed,
+      learnerId: enrollments.userId,
+      learnerName: users.displayName,
+      assessmentVersionId: assessmentVersions.id,
+      assessmentTitle: assessments.title,
+      submissionId: assignmentSubmissions.id,
+      bodyText: assignmentSubmissions.bodyText,
+      attachmentKey: assignmentSubmissions.attachmentKey,
+      submissionStatus: assignmentSubmissions.status,
+    }).from(assessmentAttempts)
+      .innerJoin(enrollments, eq(enrollments.id, assessmentAttempts.enrollmentId))
+      .innerJoin(assessmentVersions, eq(assessmentVersions.id, assessmentAttempts.assessmentVersionId))
+      .innerJoin(assessments, eq(assessments.id, assessmentVersions.assessmentId))
+      .innerJoin(assignmentSubmissions, eq(assignmentSubmissions.attemptId, assessmentAttempts.id))
+      .innerJoin(users, eq(users.id, enrollments.userId))
+      .where(and(
+        eq(enrollments.courseId, courseId),
+        eq(assessmentAttempts.id, attemptId),
+      )).limit(1);
+    if (!record) {
+      response.status(404).json({ error: { code: 'SUBMISSION_NOT_FOUND', message: 'The assignment submission was not found for this course.' } });
+      return;
+    }
+    const rubric = await db.select({
+      id: rubricCriteria.id,
+      name: rubricCriteria.name,
+      description: rubricCriteria.description,
+      maxPoints: rubricCriteria.maxPoints,
+      position: rubricCriteria.position,
+    }).from(rubricCriteria)
+      .where(eq(rubricCriteria.assessmentVersionId, record.assessmentVersionId))
+      .orderBy(asc(rubricCriteria.position));
+    response.status(200).json({ data: { submission: record, rubric } });
+  } catch (error) {
+    next(error);
+  }
+});
+
 router.post('/courses/:courseId/attempts/:attemptId/grade', requireAuthenticatedUser, requireCourseAssessor(), requireTrustedOrigin, async (request, response, next) => {
   try {
     const courseId = request.params.courseId as string;
@@ -666,7 +717,8 @@ router.post('/courses/:courseId/attempts/:attemptId/grade', requireAuthenticated
       response.status(400).json({ error: { code: 'INVALID_FEEDBACK', message: 'Feedback must be 20,000 characters or fewer.' } });
       return;
     }
-    if (!Array.isArray(body.rubricScores)) {
+    const rubricScoresInput = body.rubricScores;
+    if (!Array.isArray(rubricScoresInput)) {
       response.status(400).json({ error: { code: 'RUBRIC_SCORES_REQUIRED', message: 'Provide a score for each rubric criterion.' } });
       return;
     }
@@ -691,12 +743,12 @@ router.post('/courses/:courseId/attempts/:attemptId/grade', requireAuthenticated
       const criteria = await tx.select().from(rubricCriteria)
         .where(eq(rubricCriteria.assessmentVersionId, attempt.attempt.assessmentVersionId))
         .orderBy(asc(rubricCriteria.position));
-      if (criteria.length === 0 || body.rubricScores.length !== criteria.length) {
+      if (criteria.length === 0 || rubricScoresInput.length !== criteria.length) {
         return { error: 'INVALID_RUBRIC_SCORES' as const };
       }
 
       const scores = new Map<string, { awardedPoints: number; assessorComment: string | null }>();
-      for (const value of body.rubricScores) {
+      for (const value of rubricScoresInput) {
         if (!isRecord(value) || typeof value.criterionId !== 'string' || scores.has(value.criterionId)) {
           return { error: 'INVALID_RUBRIC_SCORES' as const };
         }
