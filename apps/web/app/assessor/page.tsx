@@ -25,10 +25,14 @@ export default function AssessorDashboardPage() {
           return;
         }
         setUser(session.user);
-        const result = await assessmentRequest<{ courses: AssessorCourse[] }>('assessor/courses');
-        if (active) setCourses(result.courses);
-      }).catch((reason: unknown) => {
-        if (active) setError(reason instanceof Error ? reason.message : 'Could not load assigned courses.');
+        try {
+          const result = await assessmentRequest<{ courses: AssessorCourse[] }>('assessor/courses');
+          if (active) setCourses(result.courses);
+        } catch (reason) {
+          if (active) setError(reason instanceof Error ? reason.message : 'Could not load assigned courses.');
+        }
+      }).catch(() => {
+        if (active) router.replace('/login');
       }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [router]);
