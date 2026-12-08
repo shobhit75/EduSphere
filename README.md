@@ -15,7 +15,7 @@ The browser is never the authority for enrollment, progress, grades, attempt lim
 
 ## Current checkpoint
 
-**Foundation, database schema, authentication, course authoring, learner enrollment/progress, assessment versioning, server-enforced attempt deadlines, required-assessment completion, assessor grading, certificate eligibility/issuance, and provisioned demo-role sign-in: CI verified in GitHub Actions run #42 (all workflow stages passed, including 23 API integration tests). Role-aware homepage links and access-order fixes are committed. The multi-role browser walkthrough is documented but has not yet been manually executed.**
+**Foundation, database schema, authentication, course authoring, learner enrollment/progress, assessment versioning, server-enforced attempt deadlines, required-assessment completion, assessor grading, certificate eligibility/issuance, and provisioned demo-role sign-in are CI verified in GitHub Actions run #49. The run passed all 24 API integration tests and a real Chromium end-to-end journey covering course creation, enrollment, lesson progress, quiz and assignment submission, assessor grading, certificate issuance, and public verification. Manual Windows browser validation and production deployment remain separate tasks.**
 
 - [Delivery roadmap and all 15 assessment mappings](docs/PROJECT-ROADMAP.md)
 - [Architecture and data ownership](docs/ARCHITECTURE.md)

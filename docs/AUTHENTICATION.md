@@ -34,7 +34,7 @@ The Express API provides a database-backed session flow:
 
 ## Verification evidence
 
-GitHub Actions run #42 passed the production builds, TypeScript checks, 23 API integration tests (including provisioned demo-role login and workspace access), FastAPI tests, migration/seed verification, and PostgreSQL readiness against CI services. The authentication suite covers learner-only registration, duplicate email conflicts, trusted-origin enforcement, session lookup, normalized login, generic credential failure, refresh rotation, logout revocation, and course ownership/assessor membership checks.
+GitHub Actions run #49 passed the production builds, TypeScript checks, 24 API integration tests (including provisioned demo-role login and workspace access), FastAPI tests, migration/seed verification, PostgreSQL readiness, and one Chromium browser E2E scenario covering the multi-role LMS journey. The authentication suite covers learner-only registration, duplicate email conflicts, trusted-origin enforcement, session lookup, normalized login, generic credential failure, refresh rotation, logout revocation, and course ownership/assessor membership checks.
 
 ## Local demo accounts
 
@@ -50,7 +50,7 @@ After PostgreSQL is running and the initial migration has been applied:
 
     npm run test:api
 
-The integration suite uses the configured DATABASE_URL, inserts synthetic users/courses, and removes those test fixtures after the run. The UI has been compiled in CI; browser interaction and cookie behaviour should still be walked through locally at the configured web/API origins.
+The integration suite uses the configured DATABASE_URL, inserts synthetic users/courses, and removes those test fixtures after the run. CI also starts the production web/API processes and runs the multi-role Chromium journey against PostgreSQL. A manual Windows browser review at the configured web/API origins remains useful for responsive layout and local environment validation.
 
 ## Deliberate limitations before production
 
@@ -59,4 +59,4 @@ The integration suite uses the configured DATABASE_URL, inserts synthetic users/
 - The rate limiter is process-local. A multi-instance production deployment must use a shared Redis-backed limiter.
 - Privileged role assignment is operator-controlled; there is no production admin UI/API for managing privileged roles. The demo-account provisioner is restricted to local loopback databases.
 - Email ownership verification, password reset, and account recovery are not implemented.
-- A production release still needs security review, origin/cookie validation against the deployed domain, monitoring, and operational recovery procedures. The manual multi-role browser walkthrough remains pending.
+- A production release still needs security review, origin/cookie validation against the deployed domain, monitoring, and operational recovery procedures. The automated multi-role Chromium browser journey passes in CI; manual Windows browser review remains pending.
