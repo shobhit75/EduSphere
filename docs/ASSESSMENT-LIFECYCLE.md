@@ -5,10 +5,12 @@ This document describes how assessment versioning, attempt deadlines, required a
 ## Assessment version copy-forward
 
 - `POST /api/v1/assessments/courses/:courseId` creates and publishes version 1.
-- `POST /api/v1/assessments/courses/:courseId/:assessmentId/versions` creates the next published version for an assessment in the current published course version.
-- The copy-forward endpoint locks the assessment record, increments `version_number`, clones quiz questions and options or assignment rubric criteria, and can override `attemptLimit`, `passMark`, `timeLimitMinutes`, and `requiredForCompletion`.
-- Existing `assessment_attempts.assessment_version_id` values are never rewritten. The attempt, answer, and grade history remains pinned to the original version.
-- Learner/manager list routes show only the latest published version for each assessment. The version is a copy-forward snapshot; the current instructor UI does not yet edit the copied prompt/options/rubric before publishing.
+- `POST /api/v1/assessments/courses/:courseId/:assessmentId/versions` creates the next **unpublished draft** for an assessment in the current published course version.
+- The copy-forward endpoint locks the assessment record, increments `version_number`, clones quiz questions/options or assignment rubric criteria, and can override `attemptLimit`, `passMark`, `timeLimitMinutes`, and `requiredForCompletion`.
+- `GET` and `PUT /api/v1/assessments/courses/:courseId/:assessmentId/versions/:versionId` retrieve and edit a draft. The update replaces its question/options or rubric content and assessment rules in one transaction. Only unpublished versions with no learner attempts can be edited.
+- `POST /api/v1/assessments/courses/:courseId/:assessmentId/versions/:versionId/publish` validates the latest draft and publishes it. Published versions are immutable.
+- Learners and completion evaluation continue to use the latest published version while a draft exists. The manager list returns the latest published version plus draft metadata.
+- Existing `assessment_attempts.assessment_version_id` values are never rewritten. Attempts already started on an older version remain pinned to it, but no new attempt can start on that version after a newer one is published.
 
 ## Server-enforced attempt deadlines
 
@@ -43,7 +45,7 @@ If a later grade revision invalidates a required assessment pass, the completion
 
 ## Verification coverage
 
-The assessment integration suite tests version copy-forward, latest-version listing, required flag persistence, deadline expiry, voiding and attempt consumption, lesson-plus-assessment completion, passing retakes, certificate idempotency/public verification, and certificate revocation after regrading. Windows browser walkthrough and Playwright E2E remain pending.
+The assessment integration suite tests editable draft copy-forward, learner invisibility before publication, continued use of the prior published version during drafting, edited content publication, published-version immutability, attempt version pinning, required flag persistence, deadline expiry, voiding and attempt consumption, lesson-plus-assessment completion, passing retakes, certificate idempotency/public verification, and certificate revocation after regrading. Windows browser walkthrough and Playwright E2E remain pending.
 
 ## CI verification
 

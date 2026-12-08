@@ -25,6 +25,9 @@ export default function CourseAssessmentsPage() {
   const [timeLimitMinutes, setTimeLimitMinutes] = useState('');
   const [requiredForCompletion, setRequiredForCompletion] = useState(false);
   const [versioningId, setVersioningId] = useState<string | null>(null);
+  const [draftEditor, setDraftEditor] = useState<{ assessmentId: string; versionId: string; versionNumber: number; title: string } | null>(null);
+  const [draftPayload, setDraftPayload] = useState('');
+  const [draftBusy, setDraftBusy] = useState(false);
   const [questionPrompt, setQuestionPrompt] = useState('');
   const [options, setOptions] = useState<ChoiceOption[]>([
     { text: '', isCorrect: true },
@@ -126,6 +129,73 @@ export default function CourseAssessmentsPage() {
     }
   }
 
+  async function openDraft(item: AssessmentSummary) {
+    const draft = item.draftVersion;
+    if (!draft) return;
+    setDraftBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      const result = await assessmentRequest<{
+        assessment: { id: string; title: string; kind: AssessmentKind };
+        version: { id: string; versionNumber: number; attemptLimit: number; passMark: string; timeLimitMinutes: number | null; requiredForCompletion: boolean };
+        questions: Array<{ questionType: 'single_choice' | 'multiple_choice'; prompt: string; points: string; options: Array<{ text: string; isCorrect: boolean }> }>;
+        rubricCriteria: Array<{ name: string; description: string | null; maxPoints: string }>;
+      }>('courses/' + encodeURIComponent(courseId) + '/' + encodeURIComponent(item.id) + '/versions/' + encodeURIComponent(draft.id));
+      setDraftPayload(JSON.stringify({
+        attemptLimit: result.version.attemptLimit,
+        passMark: Number(result.version.passMark),
+        timeLimitMinutes: result.version.timeLimitMinutes,
+        requiredForCompletion: result.version.requiredForCompletion,
+        questions: result.questions.map((question) => ({
+          questionType: question.questionType,
+          prompt: question.prompt,
+          points: Number(question.points),
+          options: question.options.map((option) => ({ text: option.text, isCorrect: option.isCorrect })),
+        })),
+        rubricCriteria: result.rubricCriteria.map((criterion) => ({
+          name: criterion.name,
+          description: criterion.description ?? '',
+          maxPoints: Number(criterion.maxPoints),
+        })),
+      }, null, 2));
+      setDraftEditor({ assessmentId: item.id, versionId: draft.id, versionNumber: draft.versionNumber, title: item.title });
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Could not open this assessment draft.');
+    } finally {
+      setDraftBusy(false);
+    }
+  }
+
+  async function saveDraft(publish: boolean) {
+    if (!draftEditor) return;
+    setDraftBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      let payload: unknown;
+      try {
+        payload = JSON.parse(draftPayload);
+      } catch {
+        throw new Error('The draft JSON is invalid. Fix the syntax before saving.');
+      }
+      const base = 'courses/' + encodeURIComponent(courseId) + '/' + encodeURIComponent(draftEditor.assessmentId) + '/versions/' + encodeURIComponent(draftEditor.versionId);
+      await assessmentRequest(base, { method: 'PUT', body: JSON.stringify(payload) });
+      if (publish) {
+        await assessmentRequest(base + '/publish', { method: 'POST', body: '{}' });
+        setNotice('Assessment version ' + draftEditor.versionNumber + ' was published. New attempts now use this version; existing attempts remain pinned to their original version.');
+        setDraftEditor(null);
+      } else {
+        setNotice('Draft version ' + draftEditor.versionNumber + ' was saved. Learners still see the previous published version.');
+      }
+      await loadAssessments();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Could not save this assessment draft.');
+    } finally {
+      setDraftBusy(false);
+    }
+  }
+
   async function createNextVersion(item: AssessmentSummary) {
     setVersioningId(item.id);
     setError('');
@@ -136,7 +206,7 @@ export default function CourseAssessmentsPage() {
         { method: 'POST', body: '{}' },
       );
       await loadAssessments();
-      setNotice('Version ' + result.version.versionNumber + ' was created as a published copy. Older attempts remain attached to their original version.');
+      setNotice('Draft version ' + result.version.versionNumber + ' was created from the latest published copy. Edit and publish it when it is ready; learners continue using the published version until then.');
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Could not create the next assessment version.');
     } finally {
@@ -155,7 +225,7 @@ export default function CourseAssessmentsPage() {
       <section className="studio-heading">
         <p className="eyebrow">Assessment authoring · {studio?.version.status} course</p>
         <h1>{studio?.version.title ?? 'Course assessments'}</h1>
-        <p>Create and publish assessment version 1 for this course version. Later assessment-version authoring is not implemented yet.</p>
+        <p>Create assessments, revise them in an editable draft, and publish a new immutable version when the content is ready.</p>
         <Link className="back-home" href="/instructor/courses">← Back to course studio</Link>
       </section>
       {error && <p className="studio-message studio-error" role="alert">{error}</p>}
@@ -206,6 +276,21 @@ export default function CourseAssessmentsPage() {
             <button className="auth-submit" type="submit" disabled={busy || studio?.version.status !== 'published'}>{busy ? 'Publishing…' : 'Publish assessment version 1 ↗'}</button>
             {studio?.version.status !== 'published' && <p className="studio-empty-small">Publish the course before adding an assessment.</p>}
           </form>
+          {draftEditor && (
+            <section className="assessment-builder-block assessment-draft-editor">
+              <p className="eyebrow">Unpublished draft · Version {draftEditor.versionNumber}</p>
+              <h3>{draftEditor.title}</h3>
+              <p>Edit the copied questions/options or rubric and assessment rules as JSON. Saving does not expose this draft to learners.</p>
+              <label className="field"><span>Editable assessment definition</span>
+                <textarea value={draftPayload} onChange={(event) => setDraftPayload(event.target.value)} rows={22} spellCheck={false} className="assessment-draft-json" />
+              </label>
+              <div className="assessment-form-row">
+                <button className="quiet-button" type="button" disabled={draftBusy} onClick={() => saveDraft(false)}>{draftBusy ? 'Saving…' : 'Save draft'}</button>
+                <button className="auth-submit" type="button" disabled={draftBusy} onClick={() => saveDraft(true)}>{draftBusy ? 'Publishing…' : 'Save and publish version ↗'}</button>
+                <button className="quiet-button" type="button" disabled={draftBusy} onClick={() => setDraftEditor(null)}>Close editor</button>
+              </div>
+            </section>
+          )}
         </section>
 
         <aside className="studio-sidebar assessment-existing-panel">
@@ -219,12 +304,19 @@ export default function CourseAssessmentsPage() {
                   <p>{item.attemptLimit} attempts · pass mark {item.passMark}% · {item.timeLimitMinutes ? item.timeLimitMinutes + ' min' : 'no time limit'}</p>
                   {item.requiredForCompletion && <span className="assessment-required-label">Required for course completion</span>}
                   <span className="studio-status published">Published</span>
-                  <button className="quiet-button" type="button" onClick={() => createNextVersion(item)} disabled={versioningId !== null}>{versioningId === item.id ? 'Creating version…' : 'Create next version copy'}</button>
+                  {item.draftVersion ? (
+                    <div className="assessment-draft-actions">
+                      <span className="studio-status">Draft V{item.draftVersion.versionNumber} · not visible to learners</span>
+                      <button className="quiet-button" type="button" onClick={() => openDraft(item)} disabled={draftBusy}>{draftBusy ? 'Opening draft…' : 'Edit draft'}</button>
+                    </div>
+                  ) : (
+                    <button className="quiet-button" type="button" onClick={() => createNextVersion(item)} disabled={versioningId !== null}>{versioningId === item.id ? 'Creating draft…' : 'Create next version draft'}</button>
+                  )}
                 </article>
               ))}
             </div>
           )}
-          <div className="assessment-admin-note"><strong>Versioning rule</strong><p>The next-version action creates a new published snapshot by copying the current questions or rubric and assessment rules. Existing attempts remain pinned to their original assessment version. Editing the copied question/rubric content in-place is not available yet.</p></div>
+          <div className="assessment-admin-note"><strong>Versioning rule</strong><p>A copied revision starts unpublished. Instructors can edit its questions, options, rubric and rules; learners continue using the latest published version until the draft is published. Published versions are immutable and existing attempts stay pinned to their original version.</p></div>
           <Link className="quiet-link" href="/assessor">Open assessor workspace ↗</Link>
         </aside>
       </div>

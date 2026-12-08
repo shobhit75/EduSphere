@@ -303,7 +303,7 @@ describe('versioned assessment attempts, submissions, and grading', () => {
 });
 
 
-  it('copies a new immutable assessment version and enforces the server-side time limit', async () => {
+  it('edits an unpublished assessment draft, publishes an immutable version, and enforces the server-side time limit', async () => {
     const instructor = await createSignedInUser('instructor');
     const learner = await createSignedInUser('learner');
     const { course, lesson } = await createPublishedCourse(instructor.cookie);
@@ -316,7 +316,7 @@ describe('versioned assessment attempts, submissions, and grading', () => {
       .send({
         kind: 'quiz',
         title: 'Versioned check',
-        attemptLimit: 1,
+        attemptLimit: 2,
         timeLimitMinutes: 1,
         requiredForCompletion: false,
         questions: [{
@@ -365,6 +365,67 @@ describe('versioned assessment attempts, submissions, and grading', () => {
     expect(second.body.data.version.versionNumber).toBe(2);
     expect(second.body.data.previousVersionNumber).toBe(1);
     expect(second.body.data.version.requiredForCompletion).toBe(true);
+    expect(second.body.data.version.isPublished).toBe(false);
+
+    // Draft content can be inspected and changed without altering the published version.
+    const draftPath = '/api/v1/assessments/courses/' + course.id + '/' + assessmentId + '/versions/' + second.body.data.version.id;
+    const draftDetail = await request(app)
+      .get(draftPath)
+      .set('Cookie', instructor.cookie)
+      .expect(200);
+    expect(draftDetail.body.data.questions[0].prompt).toBe('Which answer is correct?');
+
+    await request(app)
+      .put(draftPath)
+      .set('Origin', webOrigin)
+      .set('Cookie', learner.cookie)
+      .send({})
+      .expect(403);
+
+    await request(app)
+      .put(draftPath)
+      .set('Origin', webOrigin)
+      .set('Cookie', instructor.cookie)
+      .send({
+        attemptLimit: 2,
+        passMark: 60,
+        timeLimitMinutes: 1,
+        requiredForCompletion: true,
+        questions: [{
+          questionType: 'single_choice',
+          prompt: 'Which answer is correct in the revised draft?',
+          points: 2,
+          options: [
+            { text: 'Revised correct answer', isCorrect: true },
+            { text: 'Revised distractor', isCorrect: false },
+          ],
+        }],
+        rubricCriteria: [],
+      })
+      .expect(200);
+
+    const hiddenFromLearners = await request(app)
+      .get('/api/v1/assessments/enrollments/' + enrollment.id)
+      .set('Cookie', learner.cookie)
+      .expect(200);
+    expect(hiddenFromLearners.body.data.assessments[0].assessmentVersionId).toBe(versionOneId);
+
+    // A learner can still start the previous published version while the draft is being edited.
+    const stillPublishedStart = await request(app)
+      .post('/api/v1/assessments/enrollments/' + enrollment.id + '/' + versionOneId + '/attempts')
+      .set('Origin', webOrigin)
+      .set('Cookie', learner.cookie)
+      .send({})
+      .expect(201);
+
+    const publishedDraft = await request(app)
+      .post(draftPath + '/publish')
+      .set('Origin', webOrigin)
+      .set('Cookie', instructor.cookie)
+      .send({})
+      .expect(200);
+    expect(publishedDraft.body.data.version.isPublished).toBe(true);
+    expect(publishedDraft.body.data.version.requiredForCompletion).toBe(true);
 
     // New attempts cannot be opened against a superseded published version.
     await request(app)
@@ -380,6 +441,7 @@ describe('versioned assessment attempts, submissions, and grading', () => {
       .expect(200);
     expect(managerList.body.data.assessments).toHaveLength(1);
     expect(managerList.body.data.assessments[0].versionNumber).toBe(2);
+    expect(managerList.body.data.assessments[0].draftVersion).toBeNull();
 
     const learnerList = await request(app)
       .get('/api/v1/assessments/enrollments/' + enrollment.id)
@@ -388,6 +450,22 @@ describe('versioned assessment attempts, submissions, and grading', () => {
     expect(learnerList.body.data.assessments).toHaveLength(1);
     expect(learnerList.body.data.assessments[0].assessmentVersionId).toBe(second.body.data.version.id);
     expect(learnerList.body.data.assessments[0].requiredForCompletion).toBe(true);
+
+    const publishedDetail = await request(app).get(draftPath).set('Cookie', instructor.cookie).expect(200);
+    expect(publishedDetail.body.data.questions[0].prompt).toBe('Which answer is correct in the revised draft?');
+    await request(app)
+      .put(draftPath)
+      .set('Origin', webOrigin)
+      .set('Cookie', instructor.cookie)
+      .send({})
+      .expect(409);
+
+    // An attempt already started on version 1 remains readable after version 2 is published.
+    const pinnedAttempt = await request(app)
+      .get('/api/v1/assessments/attempts/' + stillPublishedStart.body.data.attempt.id)
+      .set('Cookie', learner.cookie)
+      .expect(200);
+    expect(pinnedAttempt.body.data.attempt.assessmentVersionId).toBe(versionOneId);
 
     await request(app)
       .patch('/api/v1/learning/enrollments/' + enrollment.id + '/lessons/' + lesson.id + '/progress')
@@ -416,6 +494,7 @@ describe('versioned assessment attempts, submissions, and grading', () => {
       .set('Cookie', learner.cookie)
       .expect(200);
     expect(attemptPage.body.data.questions).toHaveLength(1);
+    expect(attemptPage.body.data.questions[0].prompt).toBe('Which answer is correct in the revised draft?');
     expect(attemptPage.body.data.questions[0].options).toHaveLength(2);
     expect(attemptPage.body.data.attempt.expiresAt).toBeTruthy();
 

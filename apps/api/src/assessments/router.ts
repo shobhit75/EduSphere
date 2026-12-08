@@ -293,7 +293,7 @@ router.post('/courses/:courseId/:assessmentId/versions', ...requireCourseAuthor,
         .orderBy(desc(assessmentVersions.versionNumber))
         .for('update')
         .limit(1);
-      if (!latest || !latest.isPublished) return { error: 'PUBLISHED_VERSION_NOT_FOUND' as const };
+      if (!latest || !latest.isPublished) return { error: 'DRAFT_ALREADY_EXISTS' as const };
 
       const [version] = await tx.insert(assessmentVersions).values({
         assessmentId: assessment.id,
@@ -303,8 +303,8 @@ router.post('/courses/:courseId/:assessmentId/versions', ...requireCourseAuthor,
         passMark: (passMark ?? Number(latest.passMark)).toFixed(2),
         timeLimitMinutes: body.timeLimitMinutes === undefined ? latest.timeLimitMinutes : timeLimitMinutes,
         requiredForCompletion: requiredForCompletion ?? latest.requiredForCompletion,
-        isPublished: true,
-        publishedAt: new Date(),
+        isPublished: false,
+        publishedAt: null,
       }).returning();
 
       const previousQuestions = await tx.select().from(assessmentQuestions)
@@ -352,7 +352,7 @@ router.post('/courses/:courseId/:assessmentId/versions', ...requireCourseAuthor,
       response.status(notFound ? 404 : 409).json({
         error: { code: result.error, message: notFound
           ? 'This assessment does not belong to the current published course version.'
-          : 'A published assessment version is required before creating a revision.' },
+          : 'An unpublished draft already exists. Edit or publish it before creating another version.' },
       });
       return;
     }
@@ -369,15 +369,296 @@ router.post('/courses/:courseId/:assessmentId/versions', ...requireCourseAuthor,
   }
 });
 
-router.get('/courses/:courseId', ...requireCourseAuthor, requireCourseManager(), async (request, response, next) => {
+router.get('/courses/:courseId/:assessmentId/versions/:versionId', ...requireCourseAuthor, requireCourseManager(), async (request, response, next) => {
   try {
     const courseId = request.params.courseId as string;
-    const [version] = await db.select({ id: courseVersions.id })
+    const assessmentId = request.params.assessmentId as string;
+    const versionId = request.params.versionId as string;
+    const [courseVersion] = await db.select({ id: courseVersions.id })
       .from(courseVersions).where(and(
         eq(courseVersions.courseId, courseId),
         eq(courseVersions.status, 'published'),
       )).orderBy(desc(courseVersions.versionNumber)).limit(1);
-    if (!version) {
+    if (!courseVersion) {
+      response.status(404).json({ error: { code: 'ASSESSMENT_NOT_FOUND', message: 'Assessment not found in this course.' } });
+      return;
+    }
+    const [assessment] = await db.select().from(assessments).where(and(
+      eq(assessments.id, assessmentId),
+      eq(assessments.courseVersionId, courseVersion.id),
+    )).limit(1);
+    const [version] = await db.select().from(assessmentVersions).where(and(
+      eq(assessmentVersions.id, versionId),
+      eq(assessmentVersions.assessmentId, assessmentId),
+      eq(assessmentVersions.courseVersionId, courseVersion.id),
+    )).limit(1);
+    if (!assessment || !version) {
+      response.status(404).json({ error: { code: 'ASSESSMENT_VERSION_NOT_FOUND', message: 'Assessment version not found.' } });
+      return;
+    }
+    const questions = assessment.kind === 'quiz'
+      ? await db.select().from(assessmentQuestions)
+        .where(eq(assessmentQuestions.assessmentVersionId, version.id))
+        .orderBy(asc(assessmentQuestions.position))
+      : [];
+    const questionIds = questions.map((question) => question.id);
+    const optionRows = questionIds.length === 0 ? [] : await db.select().from(assessmentOptions)
+      .where(inArray(assessmentOptions.questionId, questionIds))
+      .orderBy(asc(assessmentOptions.position));
+    const rubricCriteriaRows = assessment.kind === 'assignment'
+      ? await db.select().from(rubricCriteria)
+        .where(eq(rubricCriteria.assessmentVersionId, version.id))
+        .orderBy(asc(rubricCriteria.position))
+      : [];
+    response.status(200).json({
+      data: {
+        assessment: { id: assessment.id, title: assessment.title, kind: assessment.kind, instructions: assessment.instructions },
+        version,
+        questions: questions.map((question) => ({
+          id: question.id,
+          questionType: question.questionType,
+          prompt: question.prompt,
+          points: question.points,
+          position: question.position,
+          options: optionRows.filter((option) => option.questionId === question.id).map((option) => ({
+            id: option.id,
+            label: option.label,
+            text: option.optionText,
+            isCorrect: option.isCorrect,
+            position: option.position,
+          })),
+        })),
+        rubricCriteria: rubricCriteriaRows.map((criterion) => ({
+          id: criterion.id,
+          name: criterion.name,
+          description: criterion.description,
+          maxPoints: criterion.maxPoints,
+          position: criterion.position,
+        })),
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.put('/courses/:courseId/:assessmentId/versions/:versionId', ...requireCourseAuthor, requireCourseManager(), requireTrustedOrigin, async (request, response, next) => {
+  try {
+    const courseId = request.params.courseId as string;
+    const assessmentId = request.params.assessmentId as string;
+    const versionId = request.params.versionId as string;
+    const body = isRecord(request.body) ? request.body : {};
+    const attemptLimit = Number(body.attemptLimit);
+    const passMark = Number(body.passMark);
+    const timeLimitMinutes = body.timeLimitMinutes === null || body.timeLimitMinutes === ''
+      ? null : Number(body.timeLimitMinutes);
+    const requiredForCompletion = body.requiredForCompletion;
+    const questionInput = body.questions;
+    const rubricInput = body.rubricCriteria;
+    if (!Number.isInteger(attemptLimit) || attemptLimit < 1 || attemptLimit > 20 ||
+      !Number.isFinite(passMark) || passMark < 0 || passMark > 100 ||
+      (timeLimitMinutes !== null && (!Number.isInteger(timeLimitMinutes) || timeLimitMinutes < 1 || timeLimitMinutes > 600)) ||
+      typeof requiredForCompletion !== 'boolean' ||
+      !Array.isArray(questionInput) || !Array.isArray(rubricInput)) {
+      response.status(400).json({ error: { code: 'INVALID_ASSESSMENT_DRAFT', message: 'Provide valid assessment rules and question/rubric arrays.' } });
+      return;
+    }
+
+    const [courseVersion] = await db.select({ id: courseVersions.id })
+      .from(courseVersions).where(and(
+        eq(courseVersions.courseId, courseId),
+        eq(courseVersions.status, 'published'),
+      )).orderBy(desc(courseVersions.versionNumber)).limit(1);
+    if (!courseVersion) {
+      response.status(404).json({ error: { code: 'ASSESSMENT_NOT_FOUND', message: 'Assessment not found in this course.' } });
+      return;
+    }
+
+    const result = await db.transaction(async (tx) => {
+      const [assessment] = await tx.select().from(assessments).where(and(
+        eq(assessments.id, assessmentId),
+        eq(assessments.courseVersionId, courseVersion.id),
+      )).limit(1);
+      if (!assessment) return { error: 'ASSESSMENT_NOT_FOUND' as const };
+      const [version] = await tx.select().from(assessmentVersions).where(and(
+        eq(assessmentVersions.id, versionId),
+        eq(assessmentVersions.assessmentId, assessmentId),
+        eq(assessmentVersions.courseVersionId, courseVersion.id),
+      )).for('update').limit(1);
+      if (!version) return { error: 'ASSESSMENT_VERSION_NOT_FOUND' as const };
+      if (version.isPublished) return { error: 'VERSION_ALREADY_PUBLISHED' as const };
+      const [attemptCount] = await tx.select({ value: count() }).from(assessmentAttempts)
+        .where(eq(assessmentAttempts.assessmentVersionId, version.id));
+      if (attemptCount.value > 0) return { error: 'DRAFT_HAS_ATTEMPTS' as const };
+
+      if (assessment.kind === 'quiz') {
+        if (questionInput.length < 1 || questionInput.length > 100 || rubricInput.length > 0) {
+          return { error: 'INVALID_QUIZ_CONTENT' as const };
+        }
+        for (const question of questionInput) {
+          if (!isRecord(question) ||
+            (question.questionType !== 'single_choice' && question.questionType !== 'multiple_choice') ||
+            !requiredText(question.prompt, 10_000) ||
+            !Number.isFinite(Number(question.points)) || Number(question.points) <= 0 || Number(question.points) > 100_000 ||
+            !Array.isArray(question.options) || question.options.length < 2 || question.options.length > 12) {
+            return { error: 'INVALID_QUIZ_CONTENT' as const };
+          }
+          let correctCount = 0;
+          for (const option of question.options) {
+            if (!isRecord(option) || !requiredText(option.text, 2_000) || typeof option.isCorrect !== 'boolean') {
+              return { error: 'INVALID_QUIZ_CONTENT' as const };
+            }
+            if (option.isCorrect) correctCount += 1;
+          }
+          if ((question.questionType === 'single_choice' && correctCount !== 1) ||
+            (question.questionType === 'multiple_choice' && correctCount < 1)) {
+            return { error: 'INVALID_QUIZ_CONTENT' as const };
+          }
+        }
+      } else if (questionInput.length > 0 || rubricInput.length < 1 || rubricInput.length > 30) {
+        return { error: 'INVALID_ASSIGNMENT_CONTENT' as const };
+      } else {
+        for (const criterion of rubricInput) {
+          if (!isRecord(criterion) || !requiredText(criterion.name, 180) ||
+            !Number.isFinite(Number(criterion.maxPoints)) || Number(criterion.maxPoints) <= 0 ||
+            Number(criterion.maxPoints) > 100_000 ||
+            (criterion.description !== undefined && criterion.description !== null &&
+              optionalText(criterion.description, 4_000) === null && criterion.description !== '')) {
+            return { error: 'INVALID_ASSIGNMENT_CONTENT' as const };
+          }
+        }
+      }
+
+      await tx.delete(assessmentQuestions).where(eq(assessmentQuestions.assessmentVersionId, version.id));
+      await tx.delete(rubricCriteria).where(eq(rubricCriteria.assessmentVersionId, version.id));
+      if (assessment.kind === 'quiz') {
+        for (let questionIndex = 0; questionIndex < questionInput.length; questionIndex += 1) {
+          const question = questionInput[questionIndex] as Record<string, unknown>;
+          const [createdQuestion] = await tx.insert(assessmentQuestions).values({
+            assessmentVersionId: version.id,
+            questionType: question.questionType as 'single_choice' | 'multiple_choice',
+            prompt: String(question.prompt).trim(),
+            points: Number(question.points).toFixed(2),
+            position: questionIndex + 1,
+          }).returning();
+          await tx.insert(assessmentOptions).values((question.options as Record<string, unknown>[]).map((option, optionIndex) => ({
+            questionId: createdQuestion.id,
+            label: String.fromCharCode(65 + optionIndex),
+            optionText: String(option.text).trim(),
+            isCorrect: option.isCorrect === true,
+            position: optionIndex + 1,
+          })));
+        }
+      } else {
+        await tx.insert(rubricCriteria).values((rubricInput as Record<string, unknown>[]).map((criterion, index) => ({
+          assessmentVersionId: version.id,
+          name: String(criterion.name).trim(),
+          description: optionalText(criterion.description, 4_000),
+          maxPoints: Number(criterion.maxPoints).toFixed(2),
+          position: index + 1,
+        })));
+      }
+      const [updatedVersion] = await tx.update(assessmentVersions).set({
+        attemptLimit,
+        passMark: passMark.toFixed(2),
+        timeLimitMinutes,
+        requiredForCompletion,
+      }).where(eq(assessmentVersions.id, version.id)).returning();
+      return { version: updatedVersion };
+    });
+
+    if ('error' in result) {
+      const status = result.error === 'ASSESSMENT_NOT_FOUND' || result.error === 'ASSESSMENT_VERSION_NOT_FOUND' ? 404
+        : result.error === 'VERSION_ALREADY_PUBLISHED' || result.error === 'DRAFT_HAS_ATTEMPTS' ? 409 : 400;
+      const messages: Record<string, string> = {
+        ASSESSMENT_NOT_FOUND: 'Assessment not found in this course.',
+        ASSESSMENT_VERSION_NOT_FOUND: 'Assessment version not found.',
+        VERSION_ALREADY_PUBLISHED: 'Published assessment versions are immutable.',
+        DRAFT_HAS_ATTEMPTS: 'A draft with learner attempts can no longer be edited.',
+        INVALID_QUIZ_CONTENT: 'A quiz draft needs 1–100 valid choice questions, each with 2–12 options and the correct number of answers.',
+        INVALID_ASSIGNMENT_CONTENT: 'An assignment draft needs 1–30 valid rubric criteria and no quiz questions.',
+      };
+      response.status(status).json({ error: { code: result.error, message: messages[result.error] } });
+      return;
+    }
+    response.status(200).json({ data: { version: result.version, saved: true } });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post('/courses/:courseId/:assessmentId/versions/:versionId/publish', ...requireCourseAuthor, requireCourseManager(), requireTrustedOrigin, async (request, response, next) => {
+  try {
+    const courseId = request.params.courseId as string;
+    const assessmentId = request.params.assessmentId as string;
+    const versionId = request.params.versionId as string;
+    const [courseVersion] = await db.select({ id: courseVersions.id })
+      .from(courseVersions).where(and(
+        eq(courseVersions.courseId, courseId),
+        eq(courseVersions.status, 'published'),
+      )).orderBy(desc(courseVersions.versionNumber)).limit(1);
+    if (!courseVersion) {
+      response.status(404).json({ error: { code: 'ASSESSMENT_NOT_FOUND', message: 'Assessment not found in this course.' } });
+      return;
+    }
+    const result = await db.transaction(async (tx) => {
+      const [assessment] = await tx.select().from(assessments).where(and(
+        eq(assessments.id, assessmentId),
+        eq(assessments.courseVersionId, courseVersion.id),
+      )).limit(1);
+      if (!assessment) return { error: 'ASSESSMENT_NOT_FOUND' as const };
+      const [version] = await tx.select().from(assessmentVersions).where(and(
+        eq(assessmentVersions.id, versionId),
+        eq(assessmentVersions.assessmentId, assessmentId),
+        eq(assessmentVersions.courseVersionId, courseVersion.id),
+      )).for('update').limit(1);
+      if (!version) return { error: 'ASSESSMENT_VERSION_NOT_FOUND' as const };
+      if (version.isPublished) return { version, alreadyPublished: true };
+      const [latest] = await tx.select().from(assessmentVersions)
+        .where(eq(assessmentVersions.assessmentId, assessmentId))
+        .orderBy(desc(assessmentVersions.versionNumber))
+        .for('update').limit(1);
+      if (!latest || latest.id !== version.id) return { error: 'DRAFT_NOT_LATEST' as const };
+      const [contentCount] = assessment.kind === 'quiz'
+        ? await tx.select({ value: count() }).from(assessmentQuestions)
+          .where(eq(assessmentQuestions.assessmentVersionId, version.id))
+        : await tx.select({ value: count() }).from(rubricCriteria)
+          .where(eq(rubricCriteria.assessmentVersionId, version.id));
+      if (contentCount.value < 1) return { error: 'DRAFT_CONTENT_REQUIRED' as const };
+      const [published] = await tx.update(assessmentVersions).set({
+        isPublished: true,
+        publishedAt: new Date(),
+      }).where(eq(assessmentVersions.id, version.id)).returning();
+      return { version: published, alreadyPublished: false };
+    });
+    if ('error' in result) {
+      const notFound = result.error === 'ASSESSMENT_NOT_FOUND' || result.error === 'ASSESSMENT_VERSION_NOT_FOUND';
+      response.status(notFound ? 404 : 409).json({
+        error: { code: result.error, message: result.error === 'DRAFT_NOT_LATEST'
+          ? 'Only the latest draft can be published.'
+          : result.error === 'DRAFT_CONTENT_REQUIRED'
+            ? 'Add valid assessment content before publishing.'
+            : 'Assessment version not found.' },
+      });
+      return;
+    }
+    response.status(result.alreadyPublished ? 200 : 200).json({
+      data: { version: result.version, alreadyPublished: result.alreadyPublished },
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.get('/courses/:courseId', ...requireCourseAuthor, requireCourseManager(), async (request, response, next) => {
+  try {
+    const courseId = request.params.courseId as string;
+    const [courseVersion] = await db.select({ id: courseVersions.id })
+      .from(courseVersions).where(and(
+        eq(courseVersions.courseId, courseId),
+        eq(courseVersions.status, 'published'),
+      )).orderBy(desc(courseVersions.versionNumber)).limit(1);
+    if (!courseVersion) {
       response.status(200).json({ data: { assessments: [] } });
       return;
     }
@@ -394,16 +675,36 @@ router.get('/courses/:courseId', ...requireCourseAuthor, requireCourseManager(),
       passMark: assessmentVersions.passMark,
       timeLimitMinutes: assessmentVersions.timeLimitMinutes,
       requiredForCompletion: assessmentVersions.requiredForCompletion,
+      isPublished: assessmentVersions.isPublished,
     }).from(assessments)
       .innerJoin(assessmentVersions, eq(assessmentVersions.assessmentId, assessments.id))
-      .where(and(
-        eq(assessments.courseVersionId, version.id),
-        eq(assessmentVersions.isPublished, true),
-      ))
+      .where(eq(assessments.courseVersionId, courseVersion.id))
       .orderBy(asc(assessments.position), desc(assessmentVersions.versionNumber));
-    const latestByAssessment = new Map<string, typeof rows[number]>();
-    for (const row of rows) if (!latestByAssessment.has(row.id)) latestByAssessment.set(row.id, row);
-    response.status(200).json({ data: { assessments: [...latestByAssessment.values()] } });
+
+    const grouped = new Map<string, {
+      published?: typeof rows[number];
+      draft?: typeof rows[number];
+    }>();
+    for (const row of rows) {
+      const group = grouped.get(row.id) ?? {};
+      if (row.isPublished && !group.published) group.published = row;
+      if (!row.isPublished && !group.draft) group.draft = row;
+      grouped.set(row.id, group);
+    }
+    const assessmentsForManager = [...grouped.entries()]
+      .filter((entry): entry is [string, { published: typeof rows[number]; draft?: typeof rows[number] }] => Boolean(entry[1].published))
+      .map(([, group]) => ({
+        ...group.published,
+        draftVersion: group.draft ? {
+          id: group.draft.assessmentVersionId,
+          versionNumber: group.draft.versionNumber,
+          attemptLimit: group.draft.attemptLimit,
+          passMark: group.draft.passMark,
+          timeLimitMinutes: group.draft.timeLimitMinutes,
+          requiredForCompletion: group.draft.requiredForCompletion,
+        } : null,
+      }));
+    response.status(200).json({ data: { assessments: assessmentsForManager } });
   } catch (error) {
     next(error);
   }

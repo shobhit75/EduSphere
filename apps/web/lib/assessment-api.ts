@@ -12,6 +12,14 @@ export interface AssessmentSummary {
   passMark: string;
   timeLimitMinutes: number | null;
   requiredForCompletion: boolean;
+  draftVersion?: {
+    id: string;
+    versionNumber: number;
+    attemptLimit: number;
+    passMark: string;
+    timeLimitMinutes: number | null;
+    requiredForCompletion: boolean;
+  } | null;
   attemptsUsed?: number;
   canStartAttempt?: boolean;
   latestAttempt?: {
