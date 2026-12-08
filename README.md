@@ -15,7 +15,7 @@ The browser is never the authority for enrollment, progress, grades, attempt lim
 
 ## Current checkpoint
 
-**Foundation, database schema, authentication, course authoring, learner enrollment/progress, assessment version copy-forward, server-enforced attempt deadlines, required-assessment completion rules, and certificate eligibility/issuance: CI verified in GitHub Actions run #28 (22/22 API tests). Windows browser walkthrough and remaining product/operations scope remain pending.**
+**Foundation, database schema, authentication, course authoring, learner enrollment/progress, assessment versioning, server-enforced attempt deadlines, required-assessment completion, assessor grading, and certificate eligibility/issuance: CI verified in GitHub Actions run #40 (all workflow stages passed, including the API integration suites). The role-aware homepage workflow links and access-order fixes are committed. A repeatable local multi-role browser walkthrough is documented but has not yet been manually executed.**
 
 This repository was empty at project start. The project charter, delivery sequence, architecture boundaries, and initial service scaffold are being established before domain features.
 
@@ -28,6 +28,7 @@ This repository was empty at project start. The project charter, delivery sequen
 - [Learner enrollment, lesson access, and progress](docs/LEARNER-ENROLLMENT.md)
 - [Quizzes, assignments, attempts, and assessor grading](docs/ASSESSMENTS.md)
 - [Assessment lifecycle, completion rules, and certificates](docs/ASSESSMENT-LIFECYCLE.md)
+- [Multi-role browser walkthrough and acceptance checklist](docs/BROWSER-WALKTHROUGH.md)
 
 ## Technology baseline
 
@@ -50,14 +51,17 @@ The root `package-lock.json` pins the validated workspace dependency graph. The 
 
 Prerequisites: Node.js 24 or a compatible supported Node.js release, npm, Python 3.12+, and Docker Desktop with Docker Compose.
 
-1. Copy .env.example to .env and change the local-only database password.
+1. Copy `.env.example` to `.env`; change the local database password and set `EDUSPHERE_DEMO_PASSWORD` to a unique local-only passphrase (12–128 characters).
 2. Start PostgreSQL and Redis with `docker compose up -d`.
 3. Run `npm ci` from the repository root (the committed lockfile pins the dependency graph).
 4. Apply the database schema with `npm run db:migrate`.
 5. Insert synthetic demo data with `npm run db:seed`.
-6. Run the API authentication integration suite with `npm run test:api`.
-7. Run `npm run dev` to start the web app and Express API. The database package is built automatically first.
-8. In another terminal, create a Python virtual environment in `services/analytics`, install `requirements.txt`, then run `uvicorn app.main:app --reload --port 8000`.
+6. Provision sign-in credentials and local instructor/learner/assessor roles with `npm run demo:accounts`. This command refuses production mode and non-local database hosts. Re-run it after the demo instructor creates a course so the demo assessor is assigned to that course.
+7. Run the API integration suite with `npm run test:api`.
+8. Run `npm run dev` to start the web app and Express API. The database package is built automatically first.
+9. In another terminal, create a Python virtual environment in `services/analytics`, install `requirements.txt`, then run `uvicorn app.main:app --reload --port 8000`.
+
+The three local sign-in emails are `instructor@edusphere.local`, `learner@edusphere.local`, and `assessor@edusphere.local`; all use the value you set in `EDUSPHERE_DEMO_PASSWORD`. Keep these accounts and credentials local only. See the browser walkthrough for the end-to-end acceptance steps.
 
 Local URLs:
 - Web: http://localhost:3000

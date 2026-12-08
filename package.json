@@ -13,7 +13,8 @@
     "typecheck": "npm run typecheck --workspace @edusphere/web && npm run typecheck --workspace @edusphere/api && npm run typecheck --workspace @edusphere/database",
     "test:api": "npm run build --workspace @edusphere/database && npm run test --workspace @edusphere/api",
     "db:migrate": "npm run migrate --workspace @edusphere/database",
-    "db:seed": "npm run seed --workspace @edusphere/database"
+    "db:seed": "npm run seed --workspace @edusphere/database",
+    "demo:accounts": "npm run build --workspace @edusphere/database && npm run demo:accounts --workspace @edusphere/api"
   },
   "devDependencies": {
     "concurrently": "^9.2.1"

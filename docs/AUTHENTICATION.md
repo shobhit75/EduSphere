@@ -34,7 +34,15 @@ The Express API provides a database-backed session flow:
 
 ## Verification evidence
 
-GitHub Actions run #12 passed the production builds (including the learner sign-in/registration/workspace pages), TypeScript checks, and all 9 authentication/authorization integration tests against a real PostgreSQL service. The suite covers learner-only registration, duplicate email conflicts, trusted-origin enforcement, session lookup, normalized login, generic credential failure, refresh rotation, logout revocation, and course ownership/assessor membership checks.
+GitHub Actions run #40 passed the production builds, TypeScript checks, API integration suites, FastAPI tests, migration/seed verification, and PostgreSQL readiness against CI services. The authentication suite covers learner-only registration, duplicate email conflicts, trusted-origin enforcement, session lookup, normalized login, generic credential failure, refresh rotation, logout revocation, and course ownership/assessor membership checks.
+
+## Local demo accounts
+
+The SQL seed creates synthetic instructor and learner records without passwords. To sign in through the browser, set `EDUSPHERE_DEMO_PASSWORD` in the repository-root `.env` to a unique 12–128 character local-only passphrase, then run:
+
+    npm run demo:accounts
+
+The provisioner hashes the password with the same scrypt scheme used by login, ensures the three local accounts (`instructor@edusphere.local`, `learner@edusphere.local`, and `assessor@edusphere.local`) have the intended roles, and assigns the demo assessor to active courses owned by the demo instructor. Re-run it after creating another course as the demo instructor. It refuses `NODE_ENV=production` and refuses non-loopback database hosts. It does not add a public role-grant endpoint and is not a production account-administration workflow.
 
 ## Local API test
 
@@ -49,6 +57,6 @@ The integration suite uses the configured DATABASE_URL, inserts synthetic users/
 - Email ownership verification is not implemented; registrations are active immediately.
 - Password reset and account recovery are not implemented.
 - The rate limiter is process-local. A multi-instance production deployment must use a shared Redis-backed limiter.
-- Privileged role assignment is operator-controlled but does not yet have a dedicated admin UI/API.
-- Enrollment authorization, assessment eligibility/attempt-limit authorization, and certificate issuance authorization are not wired yet; these remain part of completing Orion Assessment 04.
-- A production release still needs security review, origin/cookie validation against the deployed domain, monitoring, and operational recovery procedures.
+- Privileged role assignment is operator-controlled; there is no production admin UI/API for managing privileged roles. The demo-account provisioner is restricted to local loopback databases.
+- Email ownership verification, password reset, and account recovery are not implemented.
+- A production release still needs security review, origin/cookie validation against the deployed domain, monitoring, and operational recovery procedures. The manual multi-role browser walkthrough remains pending.

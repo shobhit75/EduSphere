@@ -8,7 +8,8 @@
     "build": "tsc",
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "demo:accounts": "tsx src/auth/provision-demo-accounts.ts"
   },
   "dependencies": {
     "@edusphere/database": "0.1.0",
