@@ -365,8 +365,9 @@ router.post('/:courseId/draft', requireAuthenticatedUser, requireCourseManager()
           passMark: sourceAssessmentVersion.passMark,
           timeLimitMinutes: sourceAssessmentVersion.timeLimitMinutes,
           requiredForCompletion: sourceAssessmentVersion.requiredForCompletion,
-          isPublished: sourceAssessmentVersion.isPublished,
-          publishedAt: sourceAssessmentVersion.isPublished ? new Date() : null,
+          // The copy belongs to a new editable course draft and is not learner-visible yet.
+          isPublished: false,
+          publishedAt: null,
         }).returning();
 
         const sourceQuestions = await tx.select().from(assessmentQuestions)
@@ -449,7 +450,7 @@ router.patch('/:courseId', requireAuthenticatedUser, requireCourseManager(), req
       return;
     }
     const [updated] = await db.update(courseVersions).set({
-      ...(title !== undefined ? { title } : {}),
+      ...(title !== undefined ? { title: title! } : {}),
       ...(description !== undefined ? { description } : {}),
       updatedAt: new Date(),
     }).where(and(eq(courseVersions.id, draft.id), eq(courseVersions.status, 'draft'))).returning();
@@ -595,6 +596,22 @@ router.post('/:courseId/publish', requireAuthenticatedUser, requireCourseManager
         return { error: 'LESSON_CONTENT_REQUIRED' as const };
       }
 
+      const assessmentRows = await tx.select({ id: assessments.id }).from(assessments)
+        .where(eq(assessments.courseVersionId, version.id));
+      if (assessmentRows.length > 0) {
+        const publishedAssessments = await tx.select({
+          assessmentId: assessmentVersions.assessmentId,
+        }).from(assessmentVersions).where(and(
+          eq(assessmentVersions.courseVersionId, version.id),
+          eq(assessmentVersions.isPublished, true),
+          inArray(assessmentVersions.assessmentId, assessmentRows.map((item) => item.id)),
+        ));
+        const publishedAssessmentIds = new Set(publishedAssessments.map((item) => item.assessmentId));
+        if (assessmentRows.some((item) => !publishedAssessmentIds.has(item.id))) {
+          return { error: 'ASSESSMENTS_NOT_PUBLISHED' as const };
+        }
+      }
+
       const publishedAt = new Date();
       const [publishedVersion] = await tx.update(courseVersions)
         .set({ status: 'published', publishedAt, updatedAt: publishedAt })
@@ -615,6 +632,7 @@ router.post('/:courseId/publish', requireAuthenticatedUser, requireCourseManager
         TOPICS_REQUIRED: { status: 400, message: 'Add at least one topic before publishing.' },
         LESSONS_REQUIRED: { status: 400, message: 'Add at least one lesson before publishing.' },
         LESSON_CONTENT_REQUIRED: { status: 400, message: 'Every lesson must contain valid content before publishing.' },
+        ASSESSMENTS_NOT_PUBLISHED: { status: 409, message: 'Publish every quiz and assignment draft before publishing this course version.' },
       };
       const errorCode = result.error as Exclude<typeof result.error, undefined>;
       response.status(messages[errorCode].status).json({ error: { code: errorCode, message: messages[errorCode].message } });

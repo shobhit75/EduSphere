@@ -176,6 +176,30 @@ describe('course authoring and published catalog', () => {
       .expect(200);
     const firstVersionId = firstPublish.body.data.version.id;
 
+    const originalQuiz = await request(app)
+      .post('/api/v1/assessments/courses/' + course.id)
+      .set('Origin', webOrigin)
+      .set('Cookie', instructor.cookie)
+      .send({
+        kind: 'quiz',
+        title: 'Version one quiz',
+        instructions: 'Keep this quiz with course version one.',
+        attemptLimit: 2,
+        passMark: 60,
+        requiredForCompletion: true,
+        questions: [{
+          questionType: 'single_choice',
+          prompt: 'Which version owns this attempt?',
+          points: 1,
+          options: [
+            { text: 'Version one', isCorrect: true },
+            { text: 'Version two', isCorrect: false },
+          ],
+        }],
+      })
+      .expect(201);
+    expect(originalQuiz.body.data.version.isPublished).toBe(true);
+
     const draftResponse = await request(app)
       .post('/api/v1/courses/' + course.id + '/draft')
       .set('Origin', webOrigin)
@@ -184,6 +208,61 @@ describe('course authoring and published catalog', () => {
       .expect(201);
     expect(draftResponse.body.data.version.versionNumber).toBe(2);
     expect(draftResponse.body.data.version.status).toBe('draft');
+
+    const draftAssessments = await request(app)
+      .get('/api/v1/assessments/courses/' + course.id)
+      .set('Cookie', instructor.cookie)
+      .expect(200);
+    const copiedQuiz = draftAssessments.body.data.assessments.find((item: { title: string }) => item.title === 'Version one quiz');
+    expect(copiedQuiz).toBeTruthy();
+    expect(copiedQuiz.isPublished).toBe(false);
+    expect(copiedQuiz.draftVersion).toBeTruthy();
+    await request(app)
+      .get('/api/v1/assessments/courses/' + course.id + '/' + copiedQuiz.id + '/versions/' + copiedQuiz.draftVersion.id)
+      .set('Cookie', instructor.cookie)
+      .expect(200);
+
+    const draftAssignment = await request(app)
+      .post('/api/v1/assessments/courses/' + course.id)
+      .set('Origin', webOrigin)
+      .set('Cookie', instructor.cookie)
+      .send({
+        kind: 'assignment',
+        title: 'Version two assignment',
+        instructions: 'This assessment is being authored in the editable draft.',
+        attemptLimit: 2,
+        passMark: 60,
+        requiredForCompletion: false,
+        rubricCriteria: [{ name: 'Reasoning', description: '', maxPoints: 5 }],
+      })
+      .expect(201);
+    expect(draftAssignment.body.data.version.isPublished).toBe(false);
+
+    const allDraftAssessments = await request(app)
+      .get('/api/v1/assessments/courses/' + course.id)
+      .set('Cookie', instructor.cookie)
+      .expect(200);
+    expect(allDraftAssessments.body.data.assessments).toHaveLength(2);
+
+    await request(app)
+      .post('/api/v1/courses/' + course.id + '/publish')
+      .set('Origin', webOrigin)
+      .set('Cookie', instructor.cookie)
+      .send({})
+      .expect(409);
+
+    await request(app)
+      .post('/api/v1/assessments/courses/' + course.id + '/' + copiedQuiz.id + '/versions/' + copiedQuiz.draftVersion.id + '/publish')
+      .set('Origin', webOrigin)
+      .set('Cookie', instructor.cookie)
+      .send({})
+      .expect(200);
+    await request(app)
+      .post('/api/v1/assessments/courses/' + course.id + '/' + draftAssignment.body.data.assessment.id + '/versions/' + draftAssignment.body.data.version.id + '/publish')
+      .set('Origin', webOrigin)
+      .set('Cookie', instructor.cookie)
+      .send({})
+      .expect(200);
 
     const studioResponse = await request(app)
       .get('/api/v1/courses/' + course.id + '/studio')

@@ -12,6 +12,7 @@ export interface AssessmentSummary {
   passMark: string;
   timeLimitMinutes: number | null;
   requiredForCompletion: boolean;
+  isPublished?: boolean;
   draftVersion?: {
     id: string;
     versionNumber: number;

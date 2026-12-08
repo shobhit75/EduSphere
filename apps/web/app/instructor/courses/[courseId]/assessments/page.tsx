@@ -523,8 +523,8 @@ export default function CourseAssessmentsPage() {
         </section>
 
         <aside className="studio-sidebar assessment-existing-panel">
-          <div className="studio-section-title"><div><p className="eyebrow">Course assessments</p><h2>Published versions</h2></div><span>{assessments.length}</span></div>
-          {assessments.length === 0 ? <p className="studio-empty-small">No assessments yet. Create a quiz or assignment for the published course version.</p> : (
+          <div className="studio-section-title"><div><p className="eyebrow">Course assessments</p><h2>Course assessments</h2></div><span>{assessments.length}</span></div>
+          {assessments.length === 0 ? <p className="studio-empty-small">No assessments yet. Create a quiz or assignment for this course version.</p> : (
             <div className="assessment-list">
               {assessments.map((item) => (
                 <article className="assessment-list-item" key={item.assessmentVersionId}>
@@ -532,13 +532,15 @@ export default function CourseAssessmentsPage() {
                   <h3>{item.title}</h3>
                   <p>{item.attemptLimit} attempts · pass mark {item.passMark}% · {item.timeLimitMinutes ? item.timeLimitMinutes + ' min' : 'no time limit'}</p>
                   {item.requiredForCompletion && <span className="assessment-required-label">Required for course completion</span>}
-                  <span className="studio-status published">Published</span>
+                  {item.isPublished === false
+                    ? <span className="studio-status">Draft · not visible to learners until the course is published</span>
+                    : <span className="studio-status published">Published</span>}
                   {item.draftVersion ? (
                     <div className="assessment-draft-actions">
-                      <span className="studio-status">Draft V{item.draftVersion.versionNumber} · not visible to learners</span>
+                      {item.isPublished !== false && <span className="studio-status">Draft V{item.draftVersion.versionNumber} · not visible to learners</span>}
                       <button className="quiet-button" type="button" onClick={() => openDraft(item)} disabled={draftBusy}>{draftBusy ? 'Opening draft…' : 'Edit draft'}</button>
                     </div>
-                  ) : (
+                  ) : item.isPublished === false ? null : (
                     <button className="quiet-button" type="button" onClick={() => createNextVersion(item)} disabled={versioningId !== null}>{versioningId === item.id ? 'Creating draft…' : 'Create next version draft'}</button>
                   )}
                 </article>

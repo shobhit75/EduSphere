@@ -5,7 +5,7 @@
 1. An authenticated instructor, course author, or administrator creates a private course and its first draft version.
 2. The course manager adds and edits course details, topics, and lessons in the draft.
 3. A lesson may contain text, an uploaded video, an uploaded PDF, or an external resource URL.
-4. Publishing validates the outline and lesson content, then makes that course version available in the learner catalog.
+4. Publishing validates the outline and lesson content, requires every assessment in that version to have a published assessment version, then makes that course version available in the learner catalog.
 5. A published version is immutable. To change it, the instructor creates a new editable draft.
 6. The new draft copies the previous published outline, lesson materials, assessment configuration, quiz questions/options, and grading rubric. Learners already enrolled in the old version remain on it; new enrollments use the latest published version.
 
@@ -64,9 +64,10 @@ If storage variables are not configured, the instructor studio remains usable fo
 - External lessons require an HTTP or HTTPS URL.
 - Estimated lesson duration, when supplied, must be between 1 and 1,440 minutes.
 - Only the current draft is editable. Published versions and the learner progress records attached to them are preserved.
+- A course with assessments cannot be published until each assessment has at least one published assessment version in that course version. This prevents required quizzes or assignments from silently disappearing from learner completion rules.
 - Starting a second edit while a draft already exists reopens that draft rather than creating duplicate drafts.
-- The draft-copy operation copies the latest assessment configuration and its quiz options/rubric criteria. Attempts, submissions, and grades remain tied to the version on which they were created.
+- The draft-copy operation copies the latest assessment configuration, quiz questions/options, and assignment rubric criteria as editable assessment drafts. Those cloned assessment drafts must be opened and published from the course assessment screen before the course version can be published. The assessment authoring screen opens the current course draft (not the previous published course version), and new assessments created while the course is a draft are kept unpublished until the course version and its assessments are released. Attempts, submissions, and grades remain tied to the version on which they were created.
 
 ## Verification
 
-The course integration suite covers role restrictions, trusted-origin enforcement, course creation, publishing validation, and public catalog visibility. A versioning regression test now exercises publishing version 1, creating version 2, editing the copied course/topic/lesson, and confirming that public version 1 is unchanged until version 2 is published. A live object-store upload and playback still require credentials, bucket CORS, public delivery, and a real browser check.
+The course integration suite covers role restrictions, trusted-origin enforcement, course creation, publishing validation, public catalog visibility, draft cloning, course/topic/lesson editing, assessment cloning, and assessment creation inside a new course draft. A versioning regression test now exercises publishing version 1, creating version 2, editing the copied course/topic/lesson, and confirming that public version 1 is unchanged until version 2 is published. A live object-store upload and playback still require credentials, bucket CORS, public delivery, and a real browser check.

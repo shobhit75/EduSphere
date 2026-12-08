@@ -50,6 +50,22 @@ const requireTrustedOrigin: RequestHandler = (request, response, next) => {
 const requireLearner = [requireAuthenticatedUser, requireAnyRole('learner')];
 const requireCourseAuthor = [requireAuthenticatedUser, requireAnyRole('instructor', 'course_author', 'administrator')];
 
+async function findAuthoringCourseVersion(courseId: string) {
+  const [draft] = await db.select({ id: courseVersions.id, status: courseVersions.status })
+    .from(courseVersions).where(and(
+      eq(courseVersions.courseId, courseId),
+      eq(courseVersions.status, 'draft'),
+    )).orderBy(desc(courseVersions.versionNumber)).limit(1);
+  if (draft) return draft;
+
+  const [published] = await db.select({ id: courseVersions.id, status: courseVersions.status })
+    .from(courseVersions).where(and(
+      eq(courseVersions.courseId, courseId),
+      eq(courseVersions.status, 'published'),
+    )).orderBy(desc(courseVersions.versionNumber)).limit(1);
+  return published ?? null;
+}
+
 router.post('/courses/:courseId', ...requireCourseAuthor, requireCourseManager(), requireTrustedOrigin, async (request, response, next) => {
   try {
     const courseId = request.params.courseId as string;
@@ -77,13 +93,9 @@ router.post('/courses/:courseId', ...requireCourseAuthor, requireCourseManager()
       return;
     }
 
-    const [courseVersion] = await db.select({ id: courseVersions.id })
-      .from(courseVersions).where(and(
-        eq(courseVersions.courseId, courseId),
-        eq(courseVersions.status, 'published'),
-      )).orderBy(desc(courseVersions.versionNumber)).limit(1);
+    const courseVersion = await findAuthoringCourseVersion(courseId);
     if (!courseVersion) {
-      response.status(409).json({ error: { code: 'PUBLISHED_COURSE_VERSION_REQUIRED', message: 'Publish the course before adding an assessment.' } });
+      response.status(409).json({ error: { code: 'PUBLISHED_COURSE_VERSION_REQUIRED', message: 'Create the first course draft or publish a course version before adding an assessment.' } });
       return;
     }
 
@@ -173,8 +185,8 @@ router.post('/courses/:courseId', ...requireCourseAuthor, requireCourseManager()
         passMark: passMark.toFixed(2),
         timeLimitMinutes,
         requiredForCompletion,
-        isPublished: true,
-        publishedAt: new Date(),
+        isPublished: courseVersion.status === 'published',
+        publishedAt: courseVersion.status === 'published' ? new Date() : null,
       }).returning();
 
       if (kind === 'quiz') {
@@ -270,13 +282,9 @@ router.post('/courses/:courseId/:assessmentId/versions', ...requireCourseAuthor,
       return;
     }
 
-    const [publishedCourseVersion] = await db.select({ id: courseVersions.id })
-      .from(courseVersions).where(and(
-        eq(courseVersions.courseId, courseId),
-        eq(courseVersions.status, 'published'),
-      )).orderBy(desc(courseVersions.versionNumber)).limit(1);
+    const publishedCourseVersion = await findAuthoringCourseVersion(courseId);
     if (!publishedCourseVersion) {
-      response.status(409).json({ error: { code: 'PUBLISHED_COURSE_VERSION_REQUIRED', message: 'Publish the course before revising an assessment.' } });
+      response.status(409).json({ error: { code: 'PUBLISHED_COURSE_VERSION_REQUIRED', message: 'Publish or create an editable course version before revising an assessment.' } });
       return;
     }
 
@@ -374,11 +382,7 @@ router.get('/courses/:courseId/:assessmentId/versions/:versionId', ...requireCou
     const courseId = request.params.courseId as string;
     const assessmentId = request.params.assessmentId as string;
     const versionId = request.params.versionId as string;
-    const [courseVersion] = await db.select({ id: courseVersions.id })
-      .from(courseVersions).where(and(
-        eq(courseVersions.courseId, courseId),
-        eq(courseVersions.status, 'published'),
-      )).orderBy(desc(courseVersions.versionNumber)).limit(1);
+    const courseVersion = await findAuthoringCourseVersion(courseId);
     if (!courseVersion) {
       response.status(404).json({ error: { code: 'ASSESSMENT_NOT_FOUND', message: 'Assessment not found in this course.' } });
       return;
@@ -464,11 +468,7 @@ router.put('/courses/:courseId/:assessmentId/versions/:versionId', ...requireCou
       return;
     }
 
-    const [courseVersion] = await db.select({ id: courseVersions.id })
-      .from(courseVersions).where(and(
-        eq(courseVersions.courseId, courseId),
-        eq(courseVersions.status, 'published'),
-      )).orderBy(desc(courseVersions.versionNumber)).limit(1);
+    const courseVersion = await findAuthoringCourseVersion(courseId);
     if (!courseVersion) {
       response.status(404).json({ error: { code: 'ASSESSMENT_NOT_FOUND', message: 'Assessment not found in this course.' } });
       return;
@@ -593,11 +593,7 @@ router.post('/courses/:courseId/:assessmentId/versions/:versionId/publish', ...r
     const courseId = request.params.courseId as string;
     const assessmentId = request.params.assessmentId as string;
     const versionId = request.params.versionId as string;
-    const [courseVersion] = await db.select({ id: courseVersions.id })
-      .from(courseVersions).where(and(
-        eq(courseVersions.courseId, courseId),
-        eq(courseVersions.status, 'published'),
-      )).orderBy(desc(courseVersions.versionNumber)).limit(1);
+    const courseVersion = await findAuthoringCourseVersion(courseId);
     if (!courseVersion) {
       response.status(404).json({ error: { code: 'ASSESSMENT_NOT_FOUND', message: 'Assessment not found in this course.' } });
       return;
@@ -654,11 +650,7 @@ router.post('/courses/:courseId/:assessmentId/versions/:versionId/publish', ...r
 router.get('/courses/:courseId', ...requireCourseAuthor, requireCourseManager(), async (request, response, next) => {
   try {
     const courseId = request.params.courseId as string;
-    const [courseVersion] = await db.select({ id: courseVersions.id })
-      .from(courseVersions).where(and(
-        eq(courseVersions.courseId, courseId),
-        eq(courseVersions.status, 'published'),
-      )).orderBy(desc(courseVersions.versionNumber)).limit(1);
+    const courseVersion = await findAuthoringCourseVersion(courseId);
     if (!courseVersion) {
       response.status(200).json({ data: { assessments: [] } });
       return;
@@ -693,18 +685,22 @@ router.get('/courses/:courseId', ...requireCourseAuthor, requireCourseManager(),
       grouped.set(row.id, group);
     }
     const assessmentsForManager = [...grouped.entries()]
-      .filter((entry): entry is [string, { published: typeof rows[number]; draft?: typeof rows[number] }] => Boolean(entry[1].published))
-      .map(([, group]) => ({
-        ...group.published,
-        draftVersion: group.draft ? {
-          id: group.draft.assessmentVersionId,
-          versionNumber: group.draft.versionNumber,
-          attemptLimit: group.draft.attemptLimit,
-          passMark: group.draft.passMark,
-          timeLimitMinutes: group.draft.timeLimitMinutes,
-          requiredForCompletion: group.draft.requiredForCompletion,
-        } : null,
-      }));
+      .filter(([, group]) => Boolean(group.published || group.draft))
+      .map(([, group]) => {
+        const active = group.published ?? group.draft!;
+        return {
+          ...active,
+          isPublished: Boolean(group.published),
+          draftVersion: group.draft ? {
+            id: group.draft.assessmentVersionId,
+            versionNumber: group.draft.versionNumber,
+            attemptLimit: group.draft.attemptLimit,
+            passMark: group.draft.passMark,
+            timeLimitMinutes: group.draft.timeLimitMinutes,
+            requiredForCompletion: group.draft.requiredForCompletion,
+          } : null,
+        };
+      });
     response.status(200).json({ data: { assessments: assessmentsForManager } });
   } catch (error) {
     next(error);
