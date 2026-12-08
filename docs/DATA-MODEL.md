@@ -87,15 +87,16 @@ See [ERD.md](ERD.md) for the Mermaid entity-relationship diagram.
 3. Topic and lesson positions are positive and unique in their parent scope.
 4. A lesson's topic and prerequisites belong to the same course version.
 5. Enrollment identifies a single learner, course, and pinned course version.
-6. Progress links to a lesson in that enrollment's course version.
-7. Assessment versions belong to the same course version as their assessment.
-8. Attempts link to an enrollment and assessment version from the same course version.
-9. Attempt numbers are unique per enrollment and assessment version.
-10. Repeated attempt-creation requests are guarded by an idempotency key.
-11. Answer rows must refer to a question in the attempt's assessment version.
-12. Grade revisions are unique per attempt and revision number.
-13. Rubric scores must use criteria from the same assessment version as the grade.
-14. Certificates are unique per enrollment and retain a snapshot of the issued details.
+6. A unique `(id, course_version_id)` enrollment key supports composite foreign keys that enforce version consistency.
+7. Progress links to a lesson in that enrollment's course version.
+8. Assessment versions belong to the same course version as their assessment.
+9. Attempts link to an enrollment and assessment version from the same course version.
+10. Attempt numbers are unique per enrollment and assessment version.
+11. Repeated attempt-creation requests are guarded by an idempotency key.
+12. Answer rows must refer to a question in the attempt's assessment version.
+13. Grade revisions are unique per attempt and revision number.
+14. Rubric scores must use criteria from the same assessment version as the grade.
+15. Certificates are unique per enrollment and retain a snapshot of the issued details.
 
 ## Index strategy
 

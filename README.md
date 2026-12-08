@@ -39,7 +39,7 @@ This repository was empty at project start. The project charter, delivery sequen
 | API contract | OpenAPI/Swagger and Postman |
 | Hosting | Cloud VM or managed hosting, HTTPS, reverse proxy, backups and monitoring |
 
-The web scaffold starts on the maintained Next.js 16 line. Exact installed versions will be recorded in the npm lockfile once dependencies are installed. See the [official Next.js support policy](https://nextjs.org/support-policy).
+The root `package-lock.json` pins the validated workspace dependency graph. The web scaffold starts on the maintained Next.js 16 line. Exact installed versions will be recorded in the npm lockfile once dependencies are installed. See the [official Next.js support policy](https://nextjs.org/support-policy).
 
 ## Local development
 
@@ -47,7 +47,7 @@ Prerequisites: Node.js 24 or a compatible supported Node.js release, npm, Python
 
 1. Copy .env.example to .env and change the local-only database password.
 2. Start PostgreSQL and Redis with `docker compose up -d`.
-3. Run `npm install` from the repository root.
+3. Run `npm ci` from the repository root (the committed lockfile pins the dependency graph).
 4. Apply the database schema with `npm run db:migrate`.
 5. Insert synthetic demo data with `npm run db:seed`.
 6. Run `npm run dev` to start the web app and Express API. The database package is built automatically first.
