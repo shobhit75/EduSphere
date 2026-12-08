@@ -2,18 +2,23 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import {
   learningRequest,
   type LearningCourseRoom,
   type LearningLessonDetail,
   type LearningProgressStatus,
 } from '@/lib/learning-api';
+import { assessmentRequest, type AssessmentSummary } from '@/lib/assessment-api';
 
 export default function LearningCoursePage() {
   const params = useParams<{ enrollmentId: string }>();
   const enrollmentId = params.enrollmentId;
+  const router = useRouter();
   const [room, setRoom] = useState<LearningCourseRoom | null>(null);
+  const [assessments, setAssessments] = useState<AssessmentSummary[]>([]);
+  const [assessmentBusyId, setAssessmentBusyId] = useState<string | null>(null);
+  const [assessmentError, setAssessmentError] = useState('');
   const [selectedLessonId, setSelectedLessonId] = useState<string | null>(null);
   const [lesson, setLesson] = useState<LearningLessonDetail | null>(null);
   const [loading, setLoading] = useState(true);
@@ -33,6 +38,14 @@ export default function LearningCoursePage() {
       })
       .catch((reason: unknown) => { if (active) setError(reason instanceof Error ? reason.message : 'Could not open this course.'); })
       .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [enrollmentId]);
+
+  useEffect(() => {
+    let active = true;
+    assessmentRequest<{ assessments: AssessmentSummary[] }>('enrollments/' + encodeURIComponent(enrollmentId))
+      .then((result) => { if (active) setAssessments(result.assessments); })
+      .catch((reason: unknown) => { if (active) setAssessmentError(reason instanceof Error ? reason.message : 'Could not load course assessments.'); });
     return () => { active = false; };
   }, [enrollmentId]);
 
@@ -58,6 +71,22 @@ export default function LearningCoursePage() {
   const lessons = useMemo(() => room?.topics.flatMap((topic) => topic.lessons) ?? [], [room]);
   const completedCount = lessons.filter((item) => item.progress.status === 'completed').length;
   const percentage = lessons.length ? Math.round(completedCount / lessons.length * 100) : 0;
+
+  async function startAssessment(assessmentVersionId: string) {
+    setAssessmentBusyId(assessmentVersionId);
+    setAssessmentError('');
+    try {
+      const result = await assessmentRequest<{ attempt: { id: string } }>(
+        'enrollments/' + encodeURIComponent(enrollmentId) + '/' + encodeURIComponent(assessmentVersionId) + '/attempts',
+        { method: 'POST', body: '{}' },
+      );
+      router.push('/assessments/attempt/' + result.attempt.id);
+    } catch (reason) {
+      setAssessmentError(reason instanceof Error ? reason.message : 'Could not start this assessment.');
+    } finally {
+      setAssessmentBusyId(null);
+    }
+  }
 
   async function saveProgress(status: LearningProgressStatus) {
     if (!lesson || !selectedLessonId) return;
@@ -108,6 +137,31 @@ export default function LearningCoursePage() {
           <span>{completedCount} of {lessons.length} lessons completed</span>
         </div>
       </section>
+      {assessmentError && <p className="studio-message studio-error" role="alert">{assessmentError}</p>}
+      {assessments.length > 0 && (
+        <section className="learning-assessment-section">
+          <div className="studio-section-title"><div><p className="eyebrow">Knowledge and practice</p><h2>Course assessments</h2></div><span>{assessments.length}</span></div>
+          <div className="learning-assessment-grid">
+            {assessments.map((assessment) => (
+              <article className="learning-assessment-card" key={assessment.assessmentVersionId}>
+                <div className="learning-card-top"><span>{assessment.kind.toUpperCase()}</span><span>V{assessment.versionNumber}</span></div>
+                <h3>{assessment.title}</h3>
+                <p>{assessment.instructions || 'Complete this course assessment.'}</p>
+                <div className="learning-assessment-meta"><span>{assessment.attemptsUsed ?? 0} / {assessment.attemptLimit} attempts used</span><span>Pass mark {assessment.passMark}%</span></div>
+                {assessment.latestAttempt?.status === 'in_progress' ? (
+                  <Link className="primary-link" href={'/assessments/attempt/' + assessment.latestAttempt.id}>Resume attempt ↗</Link>
+                ) : assessment.latestAttempt?.status === 'submitted' ? (
+                  <span className="studio-status">Awaiting grading</span>
+                ) : assessment.latestAttempt?.status === 'graded' ? (
+                  <div className="learning-assessment-result"><strong>{assessment.latestAttempt.score ?? '0'} points</strong><span>{assessment.latestAttempt.passed ? 'Passed' : 'Not passed'}</span></div>
+                ) : assessment.canStartAttempt ? (
+                  <button className="auth-submit" type="button" onClick={() => startAssessment(assessment.assessmentVersionId)} disabled={assessmentBusyId !== null}>{assessmentBusyId === assessment.assessmentVersionId ? 'Starting…' : 'Start assessment ↗'}</button>
+                ) : <span className="studio-status">Attempt limit reached</span>}
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
       {error && <p className="studio-message studio-error" role="alert">{error}</p>}
       <div className="learning-room-layout">
         <aside className="learning-outline">

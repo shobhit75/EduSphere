@@ -139,6 +139,11 @@ export default function InstructorCoursesPage() {
                 <div><p className="eyebrow">{selected.version.status === 'published' ? 'Published course' : 'Draft course'}</p><h2>{selected.version.title}</h2><p>{selected.version.description || 'No description added.'}</p></div>
                 <span className={'studio-status ' + selected.version.status}>{selected.version.status}</span>
               </div>
+              {selected.version.status === 'published' && (
+                <div className="assessment-editor-link-row">
+                  <Link className="quiet-link" href={'/instructor/courses/' + selected.course.id + '/assessments'}>Manage quizzes and assignments ↗</Link>
+                </div>
+              )}
               {selected.version.status === 'draft' && (
                 <form className="studio-form studio-topic-form" onSubmit={addTopic}>
                   <div><p className="eyebrow">Structure</p><h3>Add a topic</h3></div>

@@ -98,6 +98,9 @@ export default function WorkspacePage() {
         {user.roles.some((role) => ['instructor', 'course_author', 'administrator'].includes(role)) && (
           <Link className="quiet-button" href="/instructor/courses">Open instructor course studio</Link>
         )}
+        {user.roles.some((role) => ['assessor', 'administrator'].includes(role)) && (
+          <Link className="quiet-button" href="/assessor">Open assessor workspace</Link>
+        )}
       </div>
       <Link className="back-home" href="/">← Back to EduSphere overview</Link>
     </main>

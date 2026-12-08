@@ -5,7 +5,7 @@ import {
 import { db } from '@edusphere/database/client';
 import {
   assessmentAttempts, assessmentOptions, assessmentQuestions, assessmentVersions,
-  assessments, assignmentSubmissions, attemptAnswers, courseVersions, courses,
+  assessments, assignmentSubmissions, attemptAnswers, courseMembers, courseVersions, courses,
   enrollments, gradeRecords, gradeRubricScores, lessons, rubricCriteria, users,
 } from '@edusphere/database/schema';
 import {
@@ -208,6 +208,40 @@ router.post('/courses/:courseId', ...requireCourseAuthor, requireCourseManager()
     });
 
     response.status(201).json({ data: created });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.get('/assessor/courses', requireAuthenticatedUser, requireAnyRole('assessor', 'administrator'), async (request, response, next) => {
+  try {
+    const courseIds = request.auth!.roles.includes('administrator')
+      ? (await db.select({ id: courses.id }).from(courses).where(isNull(courses.deletedAt))).map((row) => row.id)
+      : (await db.select({ courseId: courseMembers.courseId }).from(courseMembers).where(and(
+        eq(courseMembers.userId, request.auth!.userId),
+        eq(courseMembers.role, 'assessor'),
+      ))).map((row) => row.courseId);
+    if (courseIds.length === 0) {
+      response.status(200).json({ data: { courses: [] } });
+      return;
+    }
+    const rows = await db.select({
+      id: courses.id,
+      slug: courses.slug,
+      visibility: courses.visibility,
+      title: courseVersions.title,
+      versionNumber: courseVersions.versionNumber,
+    }).from(courses)
+      .innerJoin(courseVersions, eq(courseVersions.courseId, courses.id))
+      .where(and(
+        inArray(courses.id, courseIds),
+        eq(courseVersions.status, 'published'),
+        isNull(courses.deletedAt),
+      ))
+      .orderBy(desc(courseVersions.versionNumber));
+    const latest = new Map<string, typeof rows[number]>();
+    for (const row of rows) if (!latest.has(row.id)) latest.set(row.id, row);
+    response.status(200).json({ data: { courses: [...latest.values()] } });
   } catch (error) {
     next(error);
   }
@@ -819,7 +853,8 @@ router.post('/courses/:courseId/attempts/:attemptId/grade', requireAuthenticated
         SUBMISSION_NOT_READY: 'This assignment has not been submitted.',
         INVALID_RUBRIC_SCORES: 'Provide exactly one valid score per rubric criterion, within its maximum points.',
       };
-      response.status(statuses[result.error]).json({ error: { code: result.error, message: messages[result.error] } });
+      const errorCode = result.error as keyof typeof statuses;
+      response.status(statuses[errorCode] ?? 500).json({ error: { code: errorCode, message: messages[errorCode] ?? 'The grading request could not be completed.' } });
       return;
     }
 
