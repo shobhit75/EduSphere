@@ -1,9 +1,12 @@
 import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
-import * as pinoHttpModule from 'pino-http';
+import { createRequire } from 'node:module';
 import { sql } from 'drizzle-orm';
 import { closeDatabase, db } from '@edusphere/database/client';
+
+const require = createRequire(import.meta.url);
+const pinoHttp = require('pino-http') as () => express.RequestHandler;
 
 const app = express();
 const port = Number(process.env.API_PORT ?? 4000);
@@ -13,7 +16,7 @@ app.disable('x-powered-by');
 app.use(helmet());
 app.use(cors({ origin: webOrigin }));
 app.use(express.json({ limit: '1mb' }));
-app.use(pinoHttpModule.default());
+app.use(pinoHttp());
 
 app.get('/api/v1/health/live', (_request, response) => {
   response.status(200).json({ service: 'edusphere-api', status: 'alive' });
