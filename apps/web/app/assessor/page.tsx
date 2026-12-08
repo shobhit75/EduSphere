@@ -17,20 +17,19 @@ export default function AssessorDashboardPage() {
 
   useEffect(() => {
     let active = true;
-    Promise.all([
-      authRequest<{ user: AuthUser }>('me'),
-      assessmentRequest<{ courses: AssessorCourse[] }>('assessor/courses'),
-    ]).then(([session, result]) => {
-      if (!active) return;
-      if (!session.user.roles.some((role) => ['assessor', 'administrator'].includes(role))) {
-        router.replace('/workspace');
-        return;
-      }
-      setUser(session.user);
-      setCourses(result.courses);
-    }).catch((reason: unknown) => {
-      if (active) setError(reason instanceof Error ? reason.message : 'Could not load assigned courses.');
-    }).finally(() => { if (active) setLoading(false); });
+    authRequest<{ user: AuthUser }>('me')
+      .then(async (session) => {
+        if (!active) return;
+        if (!session.user.roles.some((role) => ['assessor', 'administrator'].includes(role))) {
+          router.replace('/workspace');
+          return;
+        }
+        setUser(session.user);
+        const result = await assessmentRequest<{ courses: AssessorCourse[] }>('assessor/courses');
+        if (active) setCourses(result.courses);
+      }).catch((reason: unknown) => {
+        if (active) setError(reason instanceof Error ? reason.message : 'Could not load assigned courses.');
+      }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [router]);
 
