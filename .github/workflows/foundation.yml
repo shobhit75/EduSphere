@@ -1,0 +1,100 @@
+name: EduSphere foundation verification
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  foundation:
+    name: Database, services, and build verification
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: edusphere
+          POSTGRES_USER: edusphere
+          POSTGRES_PASSWORD: edusphere_ci_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U edusphere -d edusphere"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 15
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 15
+    env:
+      DATABASE_URL: postgresql://edusphere:edusphere_ci_password@localhost:5432/edusphere
+      REDIS_URL: redis://localhost:6379
+      API_PORT: 4000
+      WEB_ORIGIN: http://localhost:3000
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Generate package lock
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+      - name: Install dependencies from lockfile
+        run: npm ci --no-audit --no-fund
+      - name: Validate Compose configuration
+        run: docker compose config --quiet
+      - name: Apply database migration
+        run: npm run db:migrate
+      - name: Confirm migration idempotency
+        run: npm run db:migrate
+      - name: Seed synthetic learning data twice
+        run: |
+          npm run db:seed
+          npm run db:seed
+      - name: Verify seed rows
+        run: node scripts/verify-seed.mjs
+      - name: Build all workspaces
+        run: npm run build
+      - name: TypeScript checks
+        run: npm run typecheck
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Test FastAPI service
+        working-directory: services/analytics
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pytest -q
+      - name: Verify Express PostgreSQL readiness
+        run: |
+          (npm run dev:api > /tmp/edusphere-api.log 2>&1 & echo $! > /tmp/edusphere-api.pid)
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://localhost:4000/api/v1/health/ready; then
+              echo
+              exit 0
+            fi
+            sleep 2
+          done
+          cat /tmp/edusphere-api.log
+          exit 1
+      - name: Upload generated package lock
+        uses: actions/upload-artifact@v4
+        with:
+          name: edusphere-package-lock
+          path: package-lock.json
+          if-no-files-found: error
+          retention-days: 7

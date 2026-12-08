@@ -16,7 +16,7 @@ This roadmap is the working source of truth for what we are building, in what or
 | --- | --- | --- |
 | 0. Product definition | Define users, workflows, scope, constraints, and architecture | User journeys and architecture boundaries are documented |
 | 1. Engineering foundation | Create web, API, Python service, local infrastructure, environment rules, and CI baseline | All services start locally; health, type, and lint checks work |
-| 2. Domain data model | Design PostgreSQL entities, relations, constraints, indexes, migrations, and seed data | ER diagram and migrations match the learning domain (currently implemented; local validation pending) |
+| 2. Domain data model | Design PostgreSQL entities, relations, constraints, indexes, migrations, and seed data | ER diagram and migrations match the learning domain (schema/migration/ERD/seed implemented; CI and local DB validation pending) |
 | 3. Identity and authorization | Add sign-in/session lifecycle, role permissions, course ownership, enrollment checks, and resource access | Negative authorization tests prove users cannot cross boundaries |
 | 4. Course authoring and learner UI | Build catalog, instructor authoring, learner dashboard, lesson player, assessment and assignment screens, admin reporting | Key screens work responsively with loading, empty, validation, and error states |
 | 5. Core learning APIs | Implement course/topic/lesson, enrollment, progress, attempt, submission, grading, feedback, and certificate REST modules | API contracts and integration tests cover the main flows |
@@ -47,7 +47,7 @@ All 15 assessments are mandatory. These statuses are conservative. Code in GitHu
 | 08 | EdTech integrations | Not started |
 | 09 | Docker LMS environment | In progress |
 | 10 | Git and course-content governance | Not started |
-| 11 | LMS CI/CD | Not started |
+| 11 | LMS CI/CD | In progress — foundational CI verification workflow added; full security/image/staging/release pipeline remains |
 | 12 | Learning workflow testing | Not started |
 | 13 | LMS API documentation | Not started |
 | 14 | LMS deployment | Not started |
@@ -90,13 +90,20 @@ For every milestone, record:
 
 ## Current database-model checkpoint
 
+- Automated workflow: `.github/workflows/foundation.yml` runs on pushes and pull requests to `main`.
+- CI starts PostgreSQL 17 and Redis 7, creates the npm lockfile, installs with `npm ci`, applies migrations twice, seeds twice, checks fixture counts, builds/typechecks workspaces, tests FastAPI, and checks Express PostgreSQL readiness.
+- CI uploads the generated `package-lock.json` as a short-lived artifact so it can be added to the repository after the run.
+- Workflow status is **pending first run**; do not mark these checks as passed until GitHub Actions reports success.
+
+## Current database-model checkpoint
+
 - Drizzle typed schema: `packages/database/src/schema.ts`.
 - Initial PostgreSQL migration: `packages/database/drizzle/migrations/0001_initial_schema.sql`.
 - Migration runner: `npm run db:migrate` (transaction per file, checksum verification, advisory lock).
 - Synthetic starter fixtures: `npm run db:seed`.
 - Data dictionary and integrity decisions: [DATA-MODEL.md](DATA-MODEL.md).
 - Relationship diagram: [ERD.md](ERD.md).
-- **Not yet verified:** npm install, TypeScript compilation, migration against local PostgreSQL, seed idempotency, API readiness response.
+- **Not yet verified:** first GitHub Actions run and local Windows Docker/PowerShell run. The workflow covers installation, migration idempotency, seed idempotency, build/typecheck, FastAPI health test, and API database readiness.
 
 ## Our recurring conversation checkpoint
 

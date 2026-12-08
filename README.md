@@ -62,7 +62,7 @@ Local URLs:
 - PostgreSQL: localhost:5432
 - Redis: localhost:6379
 
-Express readiness now checks PostgreSQL connectivity. The FastAPI health endpoint is still a process check. These endpoints do not yet prove LMS business functionality.
+Express readiness checks PostgreSQL connectivity. The FastAPI health endpoint reports process availability. Neither endpoint proves LMS business functionality.
 
 ## Product and engineering principles
 
