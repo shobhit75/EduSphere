@@ -5,7 +5,7 @@ import { inArray } from 'drizzle-orm';
 import { app } from '../src/app.js';
 import { closeDatabase, db } from '@edusphere/database/client';
 import {
-  authSessions, courseMembers, courses, enrollments, userRoles, users,
+  assessments, authSessions, courseMembers, courseVersions, courses, enrollments, userRoles, users,
 } from '@edusphere/database/schema';
 import { createSessionToken, hashSessionToken, SESSION_COOKIE_NAME } from '../src/auth/session.js';
 
@@ -307,6 +307,11 @@ afterAll(async () => {
     await db.delete(enrollments).where(inArray(enrollments.id, createdEnrollmentIds));
   }
   if (createdCourseIds.length > 0) {
+    const versions = await db.select({ id: courseVersions.id }).from(courseVersions)
+      .where(inArray(courseVersions.courseId, createdCourseIds));
+    if (versions.length > 0) {
+      await db.delete(assessments).where(inArray(assessments.courseVersionId, versions.map((item) => item.id)));
+    }
     await db.delete(courses).where(inArray(courses.id, createdCourseIds));
   }
   if (createdUserIds.length > 0) {

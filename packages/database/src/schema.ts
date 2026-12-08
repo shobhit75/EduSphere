@@ -262,7 +262,7 @@ export const assessmentAttempts = pgTable('assessment_attempts', {
   attemptNumber: integer('attempt_number').notNull(),
   status: attemptStatusEnum('status').notNull().default('in_progress'),
   idempotencyKey: varchar('idempotency_key', { length: 128 }),
-  startedAt: createdAt(),
+  startedAt: timestamp('started_at', { withTimezone: true }).notNull().defaultNow(),
   submittedAt: timestamp('submitted_at', { withTimezone: true }),
   gradedAt: timestamp('graded_at', { withTimezone: true }),
   score: numeric('score', { precision: 8, scale: 2 }),
@@ -302,7 +302,7 @@ export const assignmentSubmissions = pgTable('assignment_submissions', {
   bodyText: text('body_text'),
   attachmentKey: text('attachment_key'),
   status: submissionStatusEnum('status').notNull().default('submitted'),
-  submittedAt: createdAt(),
+  submittedAt: timestamp('submitted_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: updatedAt(),
 }, (table) => [
   uniqueIndex('assignment_submissions_attempt_uq').on(table.attemptId),
@@ -332,7 +332,7 @@ export const gradeRecords = pgTable('grade_records', {
   maximumScore: numeric('maximum_score', { precision: 8, scale: 2 }).notNull(),
   feedback: text('feedback'),
   isFinal: boolean('is_final').notNull().default(true),
-  gradedAt: createdAt(),
+  gradedAt: timestamp('graded_at', { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [
   foreignKey({ columns: [table.attemptId, table.assessmentVersionId], foreignColumns: [assessmentAttempts.id, assessmentAttempts.assessmentVersionId], name: 'grade_records_attempt_version_fk' }).onDelete('cascade'),
   uniqueIndex('grade_records_id_version_uq').on(table.id, table.assessmentVersionId),
@@ -361,7 +361,7 @@ export const certificates = pgTable('certificates', {
   courseVersionId: uuid('course_version_id').notNull(),
   certificateNumber: varchar('certificate_number', { length: 80 }).notNull(),
   issuedBy: uuid('issued_by').references(() => users.id, { onDelete: 'set null' }),
-  issuedAt: createdAt(),
+  issuedAt: timestamp('issued_at', { withTimezone: true }).notNull().defaultNow(),
   revokedAt: timestamp('revoked_at', { withTimezone: true }),
   snapshot: jsonb('snapshot').$type<Record<string, unknown>>().notNull().default({}),
 }, (table) => [
