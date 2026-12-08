@@ -130,7 +130,7 @@ export default function CourseAssessmentsPage() {
       <section className="studio-heading">
         <p className="eyebrow">Assessment authoring · {studio?.version.status} course</p>
         <h1>{studio?.version.title ?? 'Course assessments'}</h1>
-        <p>Create a published quiz or written assignment attached to this course version. Published assessment versions are immutable; a future edit should create a new version.</p>
+        <p>Create and publish assessment version 1 for this course version. Later assessment-version authoring is not implemented yet.</p>
         <Link className="back-home" href="/instructor/courses">← Back to course studio</Link>
       </section>
       {error && <p className="studio-message studio-error" role="alert">{error}</p>}
@@ -193,7 +193,7 @@ export default function CourseAssessmentsPage() {
               ))}
             </div>
           )}
-          <div className="assessment-admin-note"><strong>Versioning rule</strong><p>Changing published questions or rubrics must create a new assessment version; existing attempts remain attached to the version they started.</p></div>
+          <div className="assessment-admin-note"><strong>Versioning rule</strong><p>This builder publishes version 1 only. Creating version 2 from the same assessment is not implemented yet; attempt records are still pinned to the assessment version they started.</p></div>
           <Link className="quiet-link" href="/assessor">Open assessor workspace ↗</Link>
         </aside>
       </div>

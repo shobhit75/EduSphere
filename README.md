@@ -15,7 +15,7 @@ The browser is never the authority for enrollment, progress, grades, attempt lim
 
 ## Current checkpoint
 
-**Foundation, database schema, authentication, course authoring, learner enrollment, protected lesson access, and persisted progress: CI verified in GitHub Actions run #19 (16/16 API tests). Windows local browser walkthrough and remaining role/assessment journeys remain pending.**
+**Foundation, database schema, authentication, course authoring, learner enrollment/progress, version-1 quiz and assignment workflows, assessor grading, and learner assessment UI: CI verified in GitHub Actions run #24 (19/19 API tests). Windows browser walkthrough and remaining assessment/versioning/operations scope remain pending.**
 
 This repository was empty at project start. The project charter, delivery sequence, architecture boundaries, and initial service scaffold are being established before domain features.
 
@@ -26,6 +26,7 @@ This repository was empty at project start. The project charter, delivery sequen
 - [Authentication and authorization](docs/AUTHENTICATION.md)
 - [Course authoring and publishing](docs/COURSE-AUTHORING.md)
 - [Learner enrollment, lesson access, and progress](docs/LEARNER-ENROLLMENT.md)
+- [Quizzes, assignments, attempts, and assessor grading](docs/ASSESSMENTS.md)
 
 ## Technology baseline
 
@@ -69,6 +70,9 @@ Local URLs:
 - My learning dashboard: http://localhost:3000/workspace/learning
 - Enrolled course room: http://localhost:3000/learn/ENROLLMENT_ID
 - Instructor course studio: http://localhost:3000/instructor/courses (requires instructor/course-author/admin role)
+- Course assessment authoring: http://localhost:3000/instructor/courses/COURSE_ID/assessments
+- Learner assessment attempt: http://localhost:3000/assessments/attempt/ATTEMPT_ID
+- Assessor workspace: http://localhost:3000/assessor (requires course assessor membership or administrator role)
 - Published course catalog: http://localhost:3000/catalog
 - FastAPI health: http://localhost:8000/healthz
 - PostgreSQL: localhost:5432
