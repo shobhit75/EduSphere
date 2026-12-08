@@ -44,20 +44,19 @@ export default function AssessorCourseQueuePage() {
 
   useEffect(() => {
     let active = true;
-    Promise.all([
-      authRequest<{ user: AuthUser }>('me'),
-      assessmentRequest<{ submissions: QueueItem[] }>('courses/' + encodeURIComponent(courseId) + '/submissions'),
-    ]).then(([session, result]) => {
-      if (!active) return;
-      if (!session.user.roles.some((role) => ['assessor', 'administrator'].includes(role))) {
-        router.replace('/workspace');
-        return;
-      }
-      setUser(session.user);
-      setQueue(result.submissions);
-    }).catch((reason: unknown) => {
-      if (active) setError(reason instanceof Error ? reason.message : 'Could not load this grading queue.');
-    }).finally(() => { if (active) setLoading(false); });
+    authRequest<{ user: AuthUser }>('me')
+      .then(async (session) => {
+        if (!active) return;
+        if (!session.user.roles.some((role) => ['assessor', 'administrator'].includes(role))) {
+          router.replace('/workspace');
+          return;
+        }
+        setUser(session.user);
+        const result = await assessmentRequest<{ submissions: QueueItem[] }>('courses/' + encodeURIComponent(courseId) + '/submissions');
+        if (active) setQueue(result.submissions);
+      }).catch((reason: unknown) => {
+        if (active) setError(reason instanceof Error ? reason.message : 'Could not load this grading queue.');
+      }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [courseId, router]);
 
