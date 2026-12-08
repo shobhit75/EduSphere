@@ -15,7 +15,7 @@ The browser is never the authority for enrollment, progress, grades, attempt lim
 
 ## Current checkpoint
 
-**Foundation, database schema, authentication, course authoring, learner enrollment/progress, assessment version copy-forward, server-enforced attempt deadlines, required-assessment completion rules, and certificate eligibility/issuance: implementation added; the lifecycle CI run is pending. Windows browser walkthrough remains pending.**
+**Foundation, database schema, authentication, course authoring, learner enrollment/progress, assessment version copy-forward, server-enforced attempt deadlines, required-assessment completion rules, and certificate eligibility/issuance: CI verified in GitHub Actions run #28 (22/22 API tests). Windows browser walkthrough and remaining product/operations scope remain pending.**
 
 This repository was empty at project start. The project charter, delivery sequence, architecture boundaries, and initial service scaffold are being established before domain features.
 

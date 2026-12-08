@@ -38,17 +38,17 @@ All 15 assessments are mandatory. These statuses are conservative. Code in GitHu
 | Assessment | Scope | Status |
 | --- | --- | --- |
 | 01 | Learner and author frontend | In progress — instructor studio, published catalog/detail, enrollment, learner dashboard/room, assessment authoring/version copy, timed attempts, completion panel and certificate verification build in CI; browser walkthrough and remaining role screens remain |
-| 02 | LMS backend APIs | In progress — course authoring/catalog, enrollment/protected lesson content/progress, assessment version copy-forward, quiz/assignment attempts, deadline enforcement, required assessment completion, certificate eligibility/issuance and revocation implemented; lifecycle CI run pending |
+| 02 | LMS backend APIs | In progress — course authoring/catalog, enrollment/protected lesson content/progress, assessment version copy-forward, quiz/assignment attempts, deadline enforcement, required assessment completion, certificate eligibility/issuance and revocation implemented; CI verified in GitHub Actions run #28 |
 | 03 | Learning data model | CI verified (schema, migration, seed repeatability, builds); Windows local verification pending |
-| 04 | Learning authorization | In progress — authentication/session, course ownership, learner-owned enrollment/attempts, course-assessor grading and learner-owned certificate issue/verification boundaries implemented; lifecycle CI run pending and privileged account administration remains |
+| 04 | Learning authorization | In progress — authentication/session, course ownership, learner-owned enrollment/attempts, course-assessor grading, and owner-scoped certificate eligibility/issuance pass CI run #28; privileged account administration remains |
 | 05 | Python grading and content utilities | Not started |
 | 06 | FastAPI learning analytics | Not started |
-| 07 | Progress and assessment engine | In progress — lesson prerequisites/progress, latest-required-assessment pass checks, server attempt deadlines, enrollment completion synchronization and certificate revocation rules implemented; lifecycle test run pending |
+| 07 | Progress and assessment engine | In progress — lesson prerequisites/progress, latest-required-assessment pass checks, server attempt deadlines, enrollment completion synchronization and certificate revocation rules implemented; CI verified in GitHub Actions run #28 |
 | 08 | EdTech integrations | Not started |
 | 09 | Docker LMS environment | In progress |
 | 10 | Git and course-content governance | Not started |
 | 11 | LMS CI/CD | In progress — foundational CI verification workflow added; full security/image/staging/release pipeline remains |
-| 12 | Learning workflow testing | In progress — assessment lifecycle tests added for version copy-forward, expiry, required-assessment completion, certificate issuance/idempotency and revocation; lifecycle CI run pending, with browser E2E/security and broader concurrency/failure-path suites remaining |
+| 12 | Learning workflow testing | In progress — assessment lifecycle tests added for version copy-forward, expiry, required-assessment completion, certificate issuance/idempotency and revocation; 22/22 API tests pass in CI run #28 (9 auth, 5 course, 2 learning, 6 assessment); browser E2E/security and broader concurrency/failure-path suites remain |
 | 13 | LMS API documentation | Not started |
 | 14 | LMS deployment | Not started |
 | 15 | LMS incident simulation | Not started |
@@ -93,7 +93,7 @@ For every milestone, record:
 - Automated workflow: `.github/workflows/foundation.yml` runs on pushes and pull requests to `main`.
 - CI starts PostgreSQL 17 and Redis 7, syncs the npm lockfile, installs with `npm ci`, applies migrations twice, seeds twice, checks fixture counts, builds/typechecks workspaces, runs the Express authentication/authorization integration suite, tests FastAPI, and checks Express PostgreSQL readiness.
 - On a push to `main`, CI commits any lockfile changes; pull-request runs never write to the repository.
-- **Last fully green baseline: GitHub Actions run #26** (19 API tests before the assessment-lifecycle changes). The new assessment-lifecycle implementation adds migration 0002 and new test coverage; its run must pass workspace builds, TypeScript, all API integration tests, FastAPI, and PostgreSQL readiness before this stage is re-marked verified. Windows local execution and browser walkthrough remain unverified.
+- **Verified in GitHub Actions run #28:** dependency installation, Compose validation, migrations (including migration 0002) and rerun, seed and rerun, fixture integrity, all workspace production builds, TypeScript checks, all 22 Express integration tests, FastAPI pytest, and Express/PostgreSQL readiness. Windows local execution and browser walkthrough remain unverified.
 
 ## Current course-delivery checkpoint
 
@@ -102,7 +102,7 @@ For every milestone, record:
 - Courses begin as private with version 1 in draft state. Instructors/course authors/admins can create courses; course edits require ownership or explicit course manager membership.
 - Topics and lessons are ordered within their draft version. Publishing requires at least one topic, at least one lesson, and valid lesson content; successful publish marks the version published and course public.
 - Public catalog/detail responses expose metadata and outline summaries, not lesson bodies or content URLs.
-- Assessment version copy-forward, attempt deadline enforcement, completion requirements for the latest published required assessment versions, certificate eligibility/issuance, public verification, and certificate revocation after a failing regrade are implemented; the lifecycle CI run is pending. Browser walkthrough/E2E, editing cloned question/rubric content, file uploads, PDF/signature certificates and notification delivery remain pending.
+- **Verified in GitHub Actions run #28:** assessment version copy-forward, attempt deadline enforcement/voiding, required-assessment completion, certificate eligibility and idempotent issuance, public verification, and certificate revocation after a failing regrade. Browser walkthrough/E2E, editing cloned question/rubric content, file uploads, PDF/signature certificates and notification delivery remain pending.
 
 ## Current delivery checkpoint
 
@@ -115,15 +115,15 @@ For every milestone, record:
 - Authentication routes: POST /register, POST /login, GET /me, POST /refresh, and POST /logout.
 - Web pages: `/login`, `/register`, and `/workspace` now use these routes and the HttpOnly session cookie. CI confirms the page and component code compiles; real browser interaction still needs manual verification.
 - Password hashing: Node scrypt; session cookie: HttpOnly, SHA-256 token hash stored in PostgreSQL, seven-day expiry, rotation, and revocation.
-- Public registration grants only the learner role. Resource helpers enforce course ownership/membership, learner enrollment ownership, learner-owned assessment attempts and assessor assignment. Assessment attempt limits and manual grading access are CI verified. Certificate issuance authorization is not implemented.
+- Public registration grants only the learner role. Resource helpers enforce course ownership/membership, learner enrollment ownership, learner-owned assessment attempts and assessor assignment. Assessment attempt limits, manual grading access, and owner-scoped certificate eligibility/issuance are CI verified in run #28.
 - Integration tests cover registration/role escalation, session lifecycle, trusted origin, course ownership, enrollment privacy, lesson prerequisites/progress, attempt limits, answer-key privacy, automatic quiz grading, assignment submission, assessor membership, rubric grading and learner-visible feedback.
-- **Previously verified in GitHub Actions run #26:** API/UI production builds, TypeScript checks, 19 API integration tests, FastAPI tests, and Express/PostgreSQL readiness. The latest code adds learner-owned certificate issuance and public certificate verification; its CI run is pending. **Still required for full Assessment 04:** remaining account-administration controls, privileged role assignment, email verification, and password recovery. Also pending: Windows local run, browser walkthrough, email verification, password recovery, and a privileged-role administration workflow.
+- **Verified in GitHub Actions run #28:** API/UI production builds, TypeScript checks, 22 API integration tests, FastAPI tests, and Express/PostgreSQL readiness. **Still required for full Assessment 04:** remaining account-administration controls, privileged role assignment, email verification, and password recovery. Also pending: Windows local run and browser walkthrough.
 
 ## Assessment workflow checkpoint
 
 - Assessment API: `apps/api/src/assessments/router.ts`, mounted at `/api/v1/assessments`.
 - Instructor page: `/instructor/courses/[courseId]/assessments`; learner course room lists assessments and links to `/assessments/attempt/[attemptId]`; assessor dashboard: `/assessor`, with course queue at `/assessor/courses/[courseId]`.
-- Assessment creation attaches a version-1 record to the current published course version and publishes atomically. Course managers can create a new published copy-forward assessment version; questions/options/rubric are copied and policy settings may be overridden. Attempts retain the exact `assessmentVersionId` they started with. Editing copied question/rubric content in the new version is not implemented yet.
+- Assessment creation attaches a version-1 record to the current published course version and publishes atomically. Course managers can create a new published copy-forward assessment version; questions/options/rubric are copied and policy settings may be overridden. Attempts retain the exact `assessmentVersionId` they started with. New attempts must use the latest published version, while existing attempts on older versions can be resumed and submitted. Editing copied question/rubric content in the new version is not implemented yet.
 - Quiz support: single-choice and multiple-choice question data at the API; exact-set auto-grading (no partial credit). The current instructor screen creates a single-choice quiz.
 - Assignment support: written-text submission, rubric criteria, assessor queue, course-membership authorization, grade revisions, criterion comments and learner-visible feedback. No attachment upload or storage adapter exists.
 - Attempt start locks the learner enrollment row while checking the attempt count, so concurrent starts for that enrollment cannot bypass the configured limit. Correct-answer flags are never returned to the learner attempt endpoint.
@@ -131,7 +131,7 @@ For every milestone, record:
 - Course completion requires every lesson and every latest published assessment version flagged `required_for_completion` to have a passing graded attempt. A later failing grade revision reopens completion and revokes an issued certificate.
 - Learners can view eligibility, issue one certificate per enrollment, and use the public verification route. The issued row freezes learner/course identity data in its snapshot.
 - Current limits: copy-forward creates and publishes a clone but does not yet expose editing cloned question/rubric content; certificate numbers are database-backed but not digitally signed and no PDF is generated; revoked certificates cannot yet be reissued; file uploads, OpenAPI/Postman, Playwright E2E and Windows manual review remain pending.
-- Lifecycle CI run pending; the last fully green baseline remains run #26.
+- **Verified in GitHub Actions run #28:** 22/22 API tests across four suites, plus workspace builds, TypeScript, migration/seed checks, FastAPI and PostgreSQL readiness. Browser walkthrough/E2E remains pending.
 
 ## Our recurring conversation checkpoint
 

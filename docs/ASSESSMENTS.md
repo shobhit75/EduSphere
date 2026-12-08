@@ -62,3 +62,7 @@ The database stores an `assessment_versions` record and each attempt stores `ass
 `apps/api/tests/assessments.test.ts` covers instructor-only authoring, version-1 publication, answer-key privacy, attempt limits, automatic scoring, duplicate submission rejection, assignment submission and assessor grading, version copy-forward, server-side timeout/voiding, required-assessment completion, certificate issuance/idempotency/verification, and certificate revocation after a failing regrade.
 
 The assessment lifecycle changes add migration `0002_assessment_completion.sql` and four further lifecycle tests. CI verification for this expanded milestone is pending; the last green baseline was run #26 with 19 API tests. This is CI evidence only and does not claim that the Windows browser walkthrough has been performed.
+
+## Lifecycle verification
+
+GitHub Actions run #28 passed 22 API integration tests (9 auth, 5 course, 2 learning, 6 assessment), workspace production builds, TypeScript, migration/seed repeatability, FastAPI, and PostgreSQL readiness.

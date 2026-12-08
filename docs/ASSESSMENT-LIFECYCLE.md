@@ -44,3 +44,7 @@ If a later grade revision invalidates a required assessment pass, the completion
 ## Verification coverage
 
 The assessment integration suite tests version copy-forward, latest-version listing, required flag persistence, deadline expiry, voiding and attempt consumption, lesson-plus-assessment completion, passing retakes, certificate idempotency/public verification, and certificate revocation after regrading. Windows browser walkthrough and Playwright E2E remain pending.
+
+## CI verification
+
+GitHub Actions run #28 passed the lifecycle implementation: 22/22 Express API integration tests (9 authentication, 5 course, 2 learning, 6 assessment), production builds, TypeScript, migration 0002 and repeatability, seed repeatability, FastAPI tests, and Express/PostgreSQL readiness. Windows browser walkthrough and Playwright E2E remain pending.
