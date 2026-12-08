@@ -457,7 +457,22 @@ describe('versioned assessment attempts, submissions, and grading', () => {
       .put(draftPath)
       .set('Origin', webOrigin)
       .set('Cookie', instructor.cookie)
-      .send({})
+      .send({
+        attemptLimit: 2,
+        passMark: 60,
+        timeLimitMinutes: 1,
+        requiredForCompletion: true,
+        questions: [{
+          questionType: 'single_choice',
+          prompt: 'This edit must not be accepted.',
+          points: 2,
+          options: [
+            { text: 'Option A', isCorrect: true },
+            { text: 'Option B', isCorrect: false },
+          ],
+        }],
+        rubricCriteria: [],
+      })
       .expect(409);
 
     // An attempt already started on version 1 remains readable after version 2 is published.
