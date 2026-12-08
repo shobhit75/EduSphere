@@ -93,6 +93,12 @@ export default function WorkspacePage() {
         </div>
       </section>
 
+      <div className="workspace-actions">
+        <Link className="primary-link" href="/catalog">Browse published courses <span aria-hidden="true">↗</span></Link>
+        {user.roles.some((role) => ['instructor', 'course_author', 'administrator'].includes(role)) && (
+          <Link className="quiet-button" href="/instructor/courses">Open instructor course studio</Link>
+        )}
+      </div>
       <Link className="back-home" href="/">← Back to EduSphere overview</Link>
     </main>
   );

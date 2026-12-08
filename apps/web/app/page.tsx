@@ -49,6 +49,7 @@ export default function HomePage() {
         <span className="header-note">Learning, made connected</span>
         <nav className="header-actions" aria-label="Account">
           <a className="header-login" href="/login">Sign in</a>
+          <a className="header-login" href="/catalog">Browse courses</a>
           <a className="header-register" href="/register">Create account <span aria-hidden="true">↗</span></a>
         </nav>
       </header>
@@ -65,8 +66,8 @@ export default function HomePage() {
             <a className="primary-link" href="/register">
               Join EduSphere <span aria-hidden="true">↗</span>
             </a>
-            <a className="secondary-link" href="#learning-journey">
-              Explore the learning journey
+            <a className="secondary-link" href="/catalog">
+              Browse published courses
             </a>
           </div>
         </div>

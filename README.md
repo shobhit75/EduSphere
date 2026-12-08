@@ -15,7 +15,7 @@ The browser is never the authority for enrollment, progress, grades, attempt lim
 
 ## Current checkpoint
 
-**Foundation, database schema, authentication foundation, and learner account-screen build: CI verified. Full Assessment 04 authorization, browser walkthrough, and LMS course features: pending.**
+**Foundation, database schema and authentication foundation: CI verified. Course authoring and published-catalog vertical slice: implemented; latest CI and browser verification pending.**
 
 This repository was empty at project start. The project charter, delivery sequence, architecture boundaries, and initial service scaffold are being established before domain features.
 
@@ -24,6 +24,7 @@ This repository was empty at project start. The project charter, delivery sequen
 - [PostgreSQL data model](docs/DATA-MODEL.md)
 - [Entity relationship diagram](docs/ERD.md)
 - [Authentication and authorization](docs/AUTHENTICATION.md)
+- [Course authoring and publishing](docs/COURSE-AUTHORING.md)
 
 ## Technology baseline
 
@@ -64,6 +65,8 @@ Local URLs:
 - Sign in: http://localhost:3000/login
 - Registration: http://localhost:3000/register
 - Learner workspace: http://localhost:3000/workspace
+- Instructor course studio: http://localhost:3000/instructor/courses (requires instructor/course-author/admin role)
+- Published course catalog: http://localhost:3000/catalog
 - FastAPI health: http://localhost:8000/healthz
 - PostgreSQL: localhost:5432
 - Redis: localhost:6379

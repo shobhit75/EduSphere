@@ -1,0 +1,174 @@
+import { randomUUID } from 'node:crypto';
+import { afterAll, describe, expect, it } from 'vitest';
+import request from 'supertest';
+import { inArray } from 'drizzle-orm';
+import { app } from '../src/app.js';
+import { closeDatabase, db } from '@edusphere/database/client';
+import { authSessions, courses, userRoles, users } from '@edusphere/database/schema';
+import { createSessionToken, hashSessionToken, SESSION_COOKIE_NAME } from '../src/auth/session.js';
+
+const webOrigin = 'http://localhost:3000';
+const createdCourseIds: string[] = [];
+const createdUserIds: string[] = [];
+
+async function createSignedInUser(role: 'instructor' | 'learner') {
+  const [user] = await db.insert(users).values({
+    email: role + '-' + randomUUID() + '@test.edusphere.local',
+    displayName: role === 'instructor' ? 'Integration Instructor' : 'Integration Learner',
+    status: 'active',
+  }).returning({ id: users.id });
+
+  createdUserIds.push(user.id);
+  await db.insert(userRoles).values({ userId: user.id, role });
+
+  const token = createSessionToken();
+  await db.insert(authSessions).values({
+    userId: user.id,
+    tokenHash: hashSessionToken(token),
+    expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+    userAgent: 'EduSphere course integration tests',
+  });
+
+  return { cookie: SESSION_COOKIE_NAME + '=' + token };
+}
+
+describe('course authoring and published catalog', () => {
+  it('requires an instructor role to create a course', async () => {
+    const learner = await createSignedInUser('learner');
+    const response = await request(app)
+      .post('/api/v1/courses')
+      .set('Origin', webOrigin)
+      .set('Cookie', learner.cookie)
+      .send({ title: 'Learner-created course', role: 'instructor' })
+      .expect(403);
+
+    expect(response.body.error.code).toBe('FORBIDDEN');
+  });
+
+  it('creates a private course with its first draft version', async () => {
+    const instructor = await createSignedInUser('instructor');
+    const response = await request(app)
+      .post('/api/v1/courses')
+      .set('Origin', webOrigin)
+      .set('Cookie', instructor.cookie)
+      .send({
+        title: 'Foundations of Data Literacy',
+        description: 'A course created by the instructor integration test.',
+      })
+      .expect(201);
+
+    const course = response.body.data.course;
+    expect(course.slug).toContain('foundations-of-data-literacy-');
+    expect(course.visibility).toBe('private');
+    expect(course.version.title).toBe('Foundations of Data Literacy');
+    expect(course.version.status).toBe('draft');
+    expect(course.version.versionNumber).toBe(1);
+    createdCourseIds.push(course.id);
+
+    const catalog = await request(app).get('/api/v1/courses/catalog').expect(200);
+    expect(catalog.body.data.courses.some((item: { id: string }) => item.id === course.id)).toBe(false);
+  });
+
+  it('requires lesson content before publishing and exposes a published course', async () => {
+    const instructor = await createSignedInUser('instructor');
+    const courseResponse = await request(app)
+      .post('/api/v1/courses')
+      .set('Origin', webOrigin)
+      .set('Cookie', instructor.cookie)
+      .send({ title: 'Publish validation course' })
+      .expect(201);
+
+    const course = courseResponse.body.data.course;
+    createdCourseIds.push(course.id);
+
+    const topicResponse = await request(app)
+      .post('/api/v1/courses/' + course.id + '/topics')
+      .set('Origin', webOrigin)
+      .set('Cookie', instructor.cookie)
+      .send({ title: 'Getting started' })
+      .expect(201);
+    const topic = topicResponse.body.data.topic;
+    expect(topic.position).toBe(1);
+
+    const publishWithoutLesson = await request(app)
+      .post('/api/v1/courses/' + course.id + '/publish')
+      .set('Origin', webOrigin)
+      .set('Cookie', instructor.cookie)
+      .send({})
+      .expect(400);
+    expect(publishWithoutLesson.body.error.code).toBe('LESSONS_REQUIRED');
+
+    const lessonResponse = await request(app)
+      .post('/api/v1/courses/' + course.id + '/topics/' + topic.id + '/lessons')
+      .set('Origin', webOrigin)
+      .set('Cookie', instructor.cookie)
+      .send({
+        title: 'What is data literacy?',
+        summary: 'A first introduction.',
+        body: 'Data literacy is the ability to read, understand, evaluate, and communicate with data.',
+        estimatedMinutes: 8,
+      })
+      .expect(201);
+    expect(lessonResponse.body.data.lesson.position).toBe(1);
+    expect(lessonResponse.body.data.lesson.contentType).toBe('text');
+
+    const publishResponse = await request(app)
+      .post('/api/v1/courses/' + course.id + '/publish')
+      .set('Origin', webOrigin)
+      .set('Cookie', instructor.cookie)
+      .send({})
+      .expect(200);
+    expect(publishResponse.body.data.course.visibility).toBe('public');
+    expect(publishResponse.body.data.version.status).toBe('published');
+    expect(publishResponse.body.data.version.publishedAt).toBeTruthy();
+
+    const catalog = await request(app).get('/api/v1/courses/catalog').expect(200);
+    const published = catalog.body.data.courses.find((item: { id: string }) => item.id === course.id);
+    expect(published).toBeTruthy();
+    expect(published.title).toBe('Publish validation course');
+
+    const detail = await request(app).get('/api/v1/courses/catalog/' + course.slug).expect(200);
+    expect(detail.body.data.course.title).toBe('Publish validation course');
+    expect(detail.body.data.topics[0].lessons[0].title).toBe('What is data literacy?');
+    expect(detail.body.data.topics[0].lessons[0].body).toBeUndefined();
+    expect(detail.body.data.topics[0].lessons[0].contentUrl).toBeUndefined();
+  });
+
+  it('rejects course edits from an instructor without course membership', async () => {
+    const instructor = await createSignedInUser('instructor');
+    const otherInstructor = await createSignedInUser('instructor');
+    const courseResponse = await request(app)
+      .post('/api/v1/courses')
+      .set('Origin', webOrigin)
+      .set('Cookie', instructor.cookie)
+      .send({ title: 'Private authoring boundary course' })
+      .expect(201);
+
+    const courseId = courseResponse.body.data.course.id;
+    createdCourseIds.push(courseId);
+    const response = await request(app)
+      .post('/api/v1/courses/' + courseId + '/topics')
+      .set('Origin', webOrigin)
+      .set('Cookie', otherInstructor.cookie)
+      .send({ title: 'Unauthorized topic' })
+      .expect(403);
+    expect(response.body.error.code).toBe('FORBIDDEN');
+  });
+
+  it('rejects course writes from an untrusted origin', async () => {
+    const instructor = await createSignedInUser('instructor');
+    const response = await request(app)
+      .post('/api/v1/courses')
+      .set('Origin', 'https://attacker.example')
+      .set('Cookie', instructor.cookie)
+      .send({ title: 'Untrusted course request' })
+      .expect(403);
+    expect(response.body.error.code).toBe('UNTRUSTED_ORIGIN');
+  });
+});
+
+afterAll(async () => {
+  if (createdCourseIds.length > 0) await db.delete(courses).where(inArray(courses.id, createdCourseIds));
+  if (createdUserIds.length > 0) await db.delete(users).where(inArray(users.id, createdUserIds));
+  await closeDatabase();
+});
