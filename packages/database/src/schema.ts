@@ -39,7 +39,7 @@ export const users = pgTable('users', {
 export const userRoles = pgTable('user_roles', {
   userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
   role: appRoleEnum('role').notNull(),
-  assignedAt: createdAt(),
+  assignedAt: timestamp('assigned_at', { withTimezone: true }).notNull().defaultNow(),
   assignedBy: uuid('assigned_by').references(() => users.id, { onDelete: 'set null' }),
 }, (table) => [
   primaryKey({ columns: [table.userId, table.role] }),
