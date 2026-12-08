@@ -75,6 +75,8 @@ jobs:
           python-version: '3.12'
       - name: Test FastAPI service
         working-directory: services/analytics
+        env:
+          PYTHONPATH: .
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
