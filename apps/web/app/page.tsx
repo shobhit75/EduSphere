@@ -4,38 +4,62 @@ const modules = [
     title: 'Course studio',
     description: 'Build courses from topics, lessons, prerequisites, and versioned assessments.',
     audience: 'Instructors and authors',
-    state: 'Planned',
+    state: 'Available',
   },
   {
     number: '02',
     title: 'Learning space',
     description: 'Discover courses, enroll, study lessons, and keep a reliable progress record.',
     audience: 'Learners',
-    state: 'Planned',
+    state: 'Available',
   },
   {
     number: '03',
     title: 'Assessment desk',
     description: 'Take quizzes, submit assignments, review feedback, and track results.',
     audience: 'Learners and assessors',
-    state: 'Planned',
+    state: 'Available',
   },
   {
     number: '04',
     title: 'Learning insights',
     description: 'Understand completion, cohort performance, and transparent at-risk signals.',
     audience: 'Instructors and administrators',
-    state: 'Planned',
+    state: 'In progress',
   },
 ];
 
 const journey = [
-  'Create and publish a course',
-  'Discover and enroll',
-  'Learn and record progress',
-  'Attempt and submit work',
-  'Grade and give feedback',
-  'Verify certificate eligibility',
+  {
+    title: 'Create and publish a course',
+    href: '/instructor/courses',
+    detail: 'Sign in with an instructor account, create a course, add lessons, and publish.',
+  },
+  {
+    title: 'Discover and enroll',
+    href: '/catalog',
+    detail: 'Browse published courses and open a course to enroll.',
+  },
+  {
+    title: 'Learn and record progress',
+    href: '/workspace/learning',
+    detail: 'Your enrolled-course list supplies the enrollment ID and opens the course room.',
+  },
+  {
+    title: 'Attempt and submit work',
+    href: '/workspace/learning',
+    detail: 'Choose an enrolled course, then start its published assessment. The attempt ID is created automatically.',
+  },
+  {
+    title: 'Grade and give feedback',
+    href: '/assessor',
+    detail: 'Sign in as an assigned assessor to load the review queue and select a submission.',
+  },
+  {
+    title: 'Verify certificate eligibility',
+    href: '/workspace/learning',
+    detail: 'Open an enrolled course to check completion requirements and issue a certificate when eligible.',
+  },
 ];
 
 export default function HomePage() {
@@ -59,8 +83,8 @@ export default function HomePage() {
           <p className="eyebrow">A learning platform that follows the whole journey</p>
           <h1>Make every step of learning <em>count.</em></h1>
           <p className="hero-description">
-            From the first lesson to the final assessment, EduSphere is being built
-            around a clear record of learning, feedback, and achievement.
+            Move from course creation to enrollment, learning, assessment, feedback,
+            and certificate verification through connected, saved workflows.
           </p>
           <div className="hero-actions">
             <a className="primary-link" href="/register">
@@ -82,8 +106,8 @@ export default function HomePage() {
           </div>
           <div className="progress-track"><span /></div>
           <p className="panel-footnote">
-            Learner registration, sign-in, and server-managed sessions are connected.
-            Course creation and learning workflows are the next milestones.
+            Sign-in, course authoring, catalog enrollment, learning progress,
+            assessments, grading, and certificate checks have connected entry points.
           </p>
         </aside>
       </section>
@@ -94,14 +118,16 @@ export default function HomePage() {
             <p className="eyebrow">One connected experience</p>
             <h2>From course creation to achievement.</h2>
           </div>
-          <p>Each step will be backed by persisted data and server-side rules.</p>
+          <p>Choose a step. The application loads your records and supplies the IDs as you move through the workflow.</p>
         </div>
         <div className="journey-grid">
           {journey.map((item, index) => (
-            <div className="journey-step" key={item}>
+            <a className="journey-step" href={item.href} key={item.title} aria-label={item.title + '. ' + item.detail}>
               <span>{String(index + 1).padStart(2, '0')}</span>
-              <p>{item}</p>
-            </div>
+              <p>{item.title}</p>
+              <small>{item.detail}</small>
+              <strong className="journey-step-action">Open workflow ↗</strong>
+            </a>
           ))}
         </div>
       </section>
@@ -112,7 +138,7 @@ export default function HomePage() {
             <p className="eyebrow">The workspace</p>
             <h2>Purpose-built spaces for every role.</h2>
           </div>
-          <p>Course and assessment areas are being connected to the account foundation.</p>
+          <p>Open a workspace to continue with your signed-in role and saved records.</p>
         </div>
         <div className="module-grid">
           {modules.map((module) => (
