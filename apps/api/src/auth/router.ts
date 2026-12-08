@@ -47,7 +47,15 @@ function requestMetadata(request: Request): { userAgent: string | null; ipAddres
 }
 
 function isUniqueViolation(error: unknown): boolean {
-  return isRecord(error) && error.code === '23505';
+  let currentError: unknown = error;
+
+  for (let depth = 0; depth < 5; depth += 1) {
+    if (!isRecord(currentError)) return false;
+    if (currentError.code === '23505') return true;
+    currentError = currentError.cause;
+  }
+
+  return false;
 }
 
 const requireTrustedOrigin: RequestHandler = (request, response, next) => {
