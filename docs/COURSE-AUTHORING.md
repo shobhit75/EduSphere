@@ -1,77 +1,72 @@
-# Course authoring and publishing
+# Course authoring, version editing, and media
 
 ## Instructor workflow
 
-1. An authenticated user with the global \`instructor\`, \`course_author\`, or \`administrator\` role creates a course.
-2. The API creates a private course record and its first draft course version.
-3. An authorized course manager adds ordered topics and ordered lessons to that draft.
-4. The publish action validates the outline and lesson content.
-5. A successful publish marks the version as published and makes the course public.
-6. Learners can discover the published course and inspect its public outline.
+1. An authenticated instructor, course author, or administrator creates a private course and its first draft version.
+2. The course manager adds and edits course details, topics, and lessons in the draft.
+3. A lesson may contain text, an uploaded video, an uploaded PDF, or an external resource URL.
+4. Publishing validates the outline and lesson content, then makes that course version available in the learner catalog.
+5. A published version is immutable. To change it, the instructor creates a new editable draft.
+6. The new draft copies the previous published outline, lesson materials, assessment configuration, quiz questions/options, and grading rubric. Learners already enrolled in the old version remain on it; new enrollments use the latest published version.
 
-The instructor UI is at \`/instructor/courses\`. The learner catalog is at \`/catalog\`, with public course outlines at \`/catalog/[slug]\`.
+The instructor UI is at `/instructor/courses`. The learner catalog is at `/catalog`, and the enrolled lesson player is at `/learn/:enrollmentId`.
 
 ## API routes
 
 | Method | Endpoint | Access | Purpose |
 | --- | --- | --- | --- |
-| GET | \`/api/v1/courses/catalog\` | Public | List public courses with a published version |
-| GET | \`/api/v1/courses/catalog/:slug\` | Public | Return public metadata, topic names, and lesson summaries |
-| GET | \`/api/v1/courses/mine\` | Authenticated course author | List owned or explicitly assigned courses |
-| POST | \`/api/v1/courses\` | Instructor, course author, or administrator | Create a private course and its version-1 draft |
-| GET | \`/api/v1/courses/:courseId/studio\` | Course manager | Read the course version and its topics/lessons |
-| POST | \`/api/v1/courses/:courseId/topics\` | Course manager + trusted origin | Add a topic to the draft |
-| POST | \`/api/v1/courses/:courseId/topics/:topicId/lessons\` | Course manager + trusted origin | Add lesson content to a topic in the draft |
-| POST | \`/api/v1/courses/:courseId/publish\` | Course manager + trusted origin | Validate and publish the draft |
+| GET | `/api/v1/courses/catalog` | Public | List public courses with a published version |
+| GET | `/api/v1/courses/catalog/:slug` | Public | Return public metadata, topic names, and lesson summaries |
+| GET | `/api/v1/courses/mine` | Course author | List owned or explicitly assigned courses |
+| POST | `/api/v1/courses` | Course author | Create a private course and version-1 draft |
+| GET | `/api/v1/courses/:courseId/studio` | Course manager | Read the latest course version and its topics/lessons |
+| POST | `/api/v1/courses/:courseId/draft` | Course manager | Copy the latest published version into a new draft |
+| PATCH | `/api/v1/courses/:courseId` | Course manager | Edit draft title and description |
+| POST | `/api/v1/courses/:courseId/topics` | Course manager | Add a topic to the draft |
+| PATCH | `/api/v1/courses/:courseId/topics/:topicId` | Course manager | Edit a draft topic |
+| POST | `/api/v1/courses/:courseId/topics/:topicId/lessons` | Course manager | Add a text, video, PDF, or external lesson |
+| PATCH | `/api/v1/courses/:courseId/topics/:topicId/lessons/:lessonId` | Course manager | Edit lesson fields or replace its material |
+| POST | `/api/v1/courses/:courseId/media/upload-url` | Course manager | Create a short-lived, signed direct-upload URL |
+| POST | `/api/v1/courses/:courseId/publish` | Course manager | Validate and publish the current draft |
 
-## Authorization and data rules
+All write routes require a trusted EduSphere web origin. Course ownership and membership are checked server-side.
 
-- Public registration still creates learner accounts only. No public API grants instructor or administrator roles.
-- Course creation requires an instructor, course-author, or administrator role.
-- Subsequent course changes require the owner, an explicitly assigned instructor/course-author membership, or an administrator.
-- A topic must belong to the course's current draft version. A lesson must belong to a topic in that same draft version.
-- Topic and lesson positions are assigned by the API, not accepted from the browser.
-- Text lessons require a non-empty body. Video, file, and external lessons require an HTTP or HTTPS content URL.
+## Video and PDF uploads
+
+Uploads go directly from the instructor's browser to an S3-compatible object store. The API creates a time-limited signed PUT URL; the file itself does not pass through the Express process. This avoids buffering large video files in the API container.
+
+Supported media:
+- PDF: `application/pdf`, maximum 50 MB.
+- Video: MP4, WebM, or QuickTime/MOV, maximum 500 MB.
+
+Set these variables in the **API service** and the public web origin:
+
+```dotenv
+MEDIA_STORAGE_ENDPOINT=https://YOUR_ACCOUNT_ID.r2.cloudflarestorage.com
+MEDIA_STORAGE_REGION=auto
+MEDIA_STORAGE_BUCKET=edusphere-course-media
+MEDIA_STORAGE_ACCESS_KEY_ID=YOUR_ACCESS_KEY_ID
+MEDIA_STORAGE_SECRET_ACCESS_KEY=YOUR_SECRET_ACCESS_KEY
+MEDIA_PUBLIC_BASE_URL=https://media.example.com
+WEB_ORIGIN=https://your-edusphere-web.example
+```
+
+The implementation uses S3 Signature Version 4 and is compatible with Cloudflare R2, AWS S3, and compatible object stores. The bucket must already exist. `MEDIA_PUBLIC_BASE_URL` must serve the uploaded objects to enrolled learners (for example, through an R2 custom domain or a CDN); keep the access key and secret key on the API only.
+
+For browser uploads, configure bucket CORS to allow `PUT` from the EduSphere web origin and allow the `Content-Type` request header. Add the local origin `http://localhost:3000` only when developing locally. Video playback requires the storage/CDN endpoint to support byte-range requests. PDF embedding works best when responses use an inline content disposition.
+
+If storage variables are not configured, the instructor studio remains usable for text/external lessons and the upload endpoint returns a clear `MEDIA_STORAGE_NOT_CONFIGURED` response. It does not silently pretend that a file was uploaded.
+
+## Content and versioning rules
+
+- Text lessons require a non-empty text body.
+- Video and PDF lessons require an uploaded resource URL.
+- External lessons require an HTTP or HTTPS URL.
 - Estimated lesson duration, when supplied, must be between 1 and 1,440 minutes.
-- Publishing requires at least one topic and at least one lesson, with valid content on every lesson.
-- A published version is read-only in this first slice. Creating and editing a later course version is not implemented yet.
-- Public catalog and detail endpoints do not expose lesson bodies or content URLs. Actual lesson access must be added behind enrollment authorization.
-- Publishing makes the course visibility public. There is no course-visibility editor in this slice.
-
-## Local role setup for demonstration
-
-Public sign-up intentionally cannot create instructors. For a local development demonstration, an operator with direct database access must assign an instructor role to a test account after registration:
-
-    INSERT INTO user_roles (user_id, role)
-    SELECT id, 'instructor'
-    FROM users
-    WHERE lower(email) = lower('YOUR_TEST_EMAIL')
-    ON CONFLICT (user_id, role) DO NOTHING;
-
-Replace the example email with the account you registered. This is a local development operation, not a public application route or a production role-management workflow.
+- Only the current draft is editable. Published versions and the learner progress records attached to them are preserved.
+- Starting a second edit while a draft already exists reopens that draft rather than creating duplicate drafts.
+- The draft-copy operation copies the latest assessment configuration and its quiz options/rubric criteria. Attempts, submissions, and grades remain tied to the version on which they were created.
 
 ## Verification
 
-GitHub Actions run #16 passed the course and authentication API integration suite, Next.js/Express/database production builds, TypeScript checks, FastAPI pytest, and Express/PostgreSQL readiness. This is CI evidence only; the local Windows browser walkthrough has not yet been performed.
-
-The API integration tests exercise:
-
-- Learners cannot create courses even when the request body claims an instructor role.
-- New courses are private and start at version 1 in draft state.
-- Drafts do not appear in the public catalog.
-- Publishing without lessons is rejected.
-- Topic and lesson content can be added to a draft.
-- Publishing a valid course makes it visible in the catalog and returns its public outline.
-- Another instructor without ownership or course membership cannot edit the course.
-- Course write requests from an untrusted origin are rejected.
-- Public course outline responses omit lesson bodies and content URLs.
-
-Run the suite with:
-
-    npm run test:api
-
-The suite uses the CI PostgreSQL service in GitHub Actions. A local Windows browser walkthrough is still required.
-
-## Deliberate next steps
-
-Enrollment and lesson-access rules, learner lesson rendering, progress updates, new course versions after publication, removal/archive workflow, course image upload, search/filtering, pagination, and browser E2E tests are not implemented in this milestone.
+The course integration suite covers role restrictions, trusted-origin enforcement, course creation, publishing validation, and public catalog visibility. A versioning regression test now exercises publishing version 1, creating version 2, editing the copied course/topic/lesson, and confirming that public version 1 is unchanged until version 2 is published. A live object-store upload and playback still require credentials, bucket CORS, public delivery, and a real browser check.

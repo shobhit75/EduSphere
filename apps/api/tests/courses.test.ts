@@ -134,6 +134,115 @@ describe('course authoring and published catalog', () => {
     expect(detail.body.data.topics[0].lessons[0].contentUrl).toBeUndefined();
   });
 
+
+  it('creates and edits a new draft without mutating the previously published version', async () => {
+    const instructor = await createSignedInUser('instructor');
+    const courseResponse = await request(app)
+      .post('/api/v1/courses')
+      .set('Origin', webOrigin)
+      .set('Cookie', instructor.cookie)
+      .send({ title: 'Versioned course', description: 'First version description' })
+      .expect(201);
+    const course = courseResponse.body.data.course;
+    createdCourseIds.push(course.id);
+
+    const topicResponse = await request(app)
+      .post('/api/v1/courses/' + course.id + '/topics')
+      .set('Origin', webOrigin)
+      .set('Cookie', instructor.cookie)
+      .send({ title: 'Original topic', description: '' })
+      .expect(201);
+    const topic = topicResponse.body.data.topic;
+
+    await request(app)
+      .post('/api/v1/courses/' + course.id + '/topics/' + topic.id + '/lessons')
+      .set('Origin', webOrigin)
+      .set('Cookie', instructor.cookie)
+      .send({
+        title: 'Original lesson',
+        summary: '',
+        body: 'Original lesson text.',
+        contentType: 'text',
+        contentUrl: null,
+        estimatedMinutes: 5,
+      })
+      .expect(201);
+
+    const firstPublish = await request(app)
+      .post('/api/v1/courses/' + course.id + '/publish')
+      .set('Origin', webOrigin)
+      .set('Cookie', instructor.cookie)
+      .send({})
+      .expect(200);
+    const firstVersionId = firstPublish.body.data.version.id;
+
+    const draftResponse = await request(app)
+      .post('/api/v1/courses/' + course.id + '/draft')
+      .set('Origin', webOrigin)
+      .set('Cookie', instructor.cookie)
+      .send({})
+      .expect(201);
+    expect(draftResponse.body.data.version.versionNumber).toBe(2);
+    expect(draftResponse.body.data.version.status).toBe('draft');
+
+    const studioResponse = await request(app)
+      .get('/api/v1/courses/' + course.id + '/studio')
+      .set('Cookie', instructor.cookie)
+      .expect(200);
+    const clonedTopic = studioResponse.body.data.topics[0];
+    const clonedLesson = clonedTopic.lessons[0];
+    expect(clonedTopic.title).toBe('Original topic');
+    expect(clonedLesson.title).toBe('Original lesson');
+
+    await request(app)
+      .patch('/api/v1/courses/' + course.id)
+      .set('Origin', webOrigin)
+      .set('Cookie', instructor.cookie)
+      .send({ title: 'Versioned course — revised', description: 'Second version description' })
+      .expect(200);
+    await request(app)
+      .patch('/api/v1/courses/' + course.id + '/topics/' + clonedTopic.id)
+      .set('Origin', webOrigin)
+      .set('Cookie', instructor.cookie)
+      .send({ title: 'Revised topic', description: 'Revised topic notes' })
+      .expect(200);
+    await request(app)
+      .patch('/api/v1/courses/' + course.id + '/topics/' + clonedTopic.id + '/lessons/' + clonedLesson.id)
+      .set('Origin', webOrigin)
+      .set('Cookie', instructor.cookie)
+      .send({
+        title: 'Revised lesson',
+        summary: 'Revised summary',
+        body: 'Revised lesson text.',
+        contentType: 'text',
+        contentUrl: null,
+        estimatedMinutes: 7,
+      })
+      .expect(200);
+
+    const unchangedCatalog = await request(app)
+      .get('/api/v1/courses/catalog/' + course.slug)
+      .expect(200);
+    expect(unchangedCatalog.body.data.course.title).toBe('Versioned course');
+    expect(unchangedCatalog.body.data.course.versionNumber).toBe(1);
+    expect(unchangedCatalog.body.data.topics[0].lessons[0].title).toBe('Original lesson');
+
+    await request(app)
+      .post('/api/v1/courses/' + course.id + '/publish')
+      .set('Origin', webOrigin)
+      .set('Cookie', instructor.cookie)
+      .send({})
+      .expect(200);
+    const revisedCatalog = await request(app)
+      .get('/api/v1/courses/catalog/' + course.slug)
+      .expect(200);
+    expect(revisedCatalog.body.data.course.title).toBe('Versioned course — revised');
+    expect(revisedCatalog.body.data.course.versionNumber).toBe(2);
+    expect(revisedCatalog.body.data.topics[0].title).toBe('Revised topic');
+    expect(revisedCatalog.body.data.topics[0].lessons[0].title).toBe('Revised lesson');
+    expect(firstVersionId).not.toBe(draftResponse.body.data.version.id);
+  });
+
   it('rejects course edits from an instructor without course membership', async () => {
     const instructor = await createSignedInUser('instructor');
     const otherInstructor = await createSignedInUser('instructor');

@@ -27,12 +27,16 @@ export const users = pgTable('users', {
   email: varchar('email', { length: 320 }).notNull(),
   displayName: varchar('display_name', { length: 120 }).notNull(),
   passwordHash: text('password_hash'),
+  oidcIssuer: text('oidc_issuer'),
+  oidcSubject: text('oidc_subject'),
   status: userStatusEnum('status').notNull().default('active'),
   emailVerifiedAt: timestamp('email_verified_at', { withTimezone: true }),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 }, (table) => [
   uniqueIndex('users_email_lower_uq').on(sql`lower(${table.email})`),
+  uniqueIndex('users_oidc_identity_uq').on(table.oidcIssuer, table.oidcSubject).where(sql`${table.oidcIssuer} IS NOT NULL AND ${table.oidcSubject} IS NOT NULL`),
+  check('users_oidc_identity_pair_ck', sql`(${table.oidcIssuer} IS NULL) = (${table.oidcSubject} IS NULL)`),
   index('users_status_idx').on(table.status),
 ]);
 

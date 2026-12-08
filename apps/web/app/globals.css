@@ -498,3 +498,16 @@ h2 { margin: 0; font-size: clamp(27px, 3vw, 38px); letter-spacing: -0.045em; lin
   .assessment-draft-actions { align-items: stretch; flex-direction: column; }
   .assessment-draft-actions .auth-submit, .assessment-draft-actions .quiet-button { width: 100%; }
 }
+
+
+/* External identity-provider sign-in */
+.auth-provider-section { display: grid; gap: 14px; margin-top: 20px; }
+.auth-divider { display: flex; align-items: center; gap: 12px; color: var(--muted, #737373); font-size: 11px; letter-spacing: .14em; }
+.auth-divider::before, .auth-divider::after { content: ''; height: 1px; flex: 1; background: currentColor; opacity: .25; }
+.auth-provider-button { display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%; padding: 14px 18px; border: 1px solid var(--border, #d9d9d9); border-radius: 12px; color: inherit; text-decoration: none; font-weight: 650; }
+.auth-provider-button:hover { border-color: currentColor; }
+.auth-provider-note { margin: 0; color: var(--muted, #737373); font-size: 12px; line-height: 1.5; }
+
+.learning-media-panel { display: grid; gap: 12px; width: 100%; }
+.learning-media-video { display: block; width: 100%; max-height: 72vh; border-radius: 14px; background: #111; }
+.learning-media-pdf { display: block; width: 100%; height: 72vh; min-height: 540px; border: 1px solid var(--border, #d9d9d9); border-radius: 12px; background: #fff; }

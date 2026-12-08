@@ -1,20 +1,61 @@
 # EduSphere authentication and authorization
 
-## Current implementation
+## Separate local and organization sign-in
 
-The Express API provides a database-backed session flow:
+EduSphere keeps its own application session and role model. The existing email/password flow remains the local option; demo accounts are a separate, loopback-only development convenience and are not a production identity system.
+
+A provider-neutral OpenID Connect (OIDC) sign-in path is also implemented. It uses the provider's discovery document, authorization-code flow, PKCE (S256), state and nonce validation, RS256 ID-token signature verification against the provider JWKS, issuer/audience/expiry checks, and a verified email claim. The provider authenticates the person; EduSphere remains responsible for application roles and course permissions.
+
+### Turn on an external provider without changing code
+
+Set these values in the **API service environment**:
+
+| Variable | Purpose |
+| --- | --- |
+| `OIDC_ISSUER_URL` | Exact issuer base URL from the provider's OIDC configuration |
+| `OIDC_CLIENT_ID` | Client/application ID |
+| `OIDC_CLIENT_SECRET` | Client secret |
+| `API_PUBLIC_URL` | Public base URL of the Express API; used to build the callback URL |
+| `WEB_ORIGIN` | Public origin of the EduSphere web app |
+| `OIDC_PROVIDER_NAME` | Optional text for the sign-in button |
+| `OIDC_TOKEN_AUTH_METHOD` | `client_secret_post` (default) or `client_secret_basic`, matching the provider client configuration |
+
+The default callback URL is:
+
+```text
+{API_PUBLIC_URL}/api/v1/auth/oidc/callback
+```
+
+Register that exact URL as an allowed redirect/callback URL in the identity provider. You can override it with `OIDC_REDIRECT_URI` when the provider requires a fixed callback URL.
+
+With `AUTH_MODE=hybrid`, the existing local login stays available and the provider button appears automatically once the issuer, client ID, and secret are present. Set `AUTH_MODE=oidc` to disable local password login and public password registration after external sign-in has been configured. If OIDC credentials are missing, the application safely falls back to local sign-in rather than locking out the operator.
+
+This is standard OIDC rather than a vendor-specific SDK. The provider must expose a discovery document and JWKS, allow the authorization-code + PKCE flow, return a verified email, and sign ID tokens with RS256. No provider credentials belong in source control or in `NEXT_PUBLIC_*` variables.
+
+### User and role mapping
+
+- The external identity is uniquely stored by issuer + subject. Provider email alone is not used as the permanent identity key.
+- A new external account is created as a learner. A verified external email can link to an existing EduSphere account with the same normalized email.
+- An existing instructor, assessor, or administrator keeps the role assignments already stored in EduSphere. The provider cannot grant or elevate roles.
+- The callback creates the same server-managed, HttpOnly EduSphere session used by the local login flow.
+- Demo accounts are still created only by the local `npm run demo:accounts` provisioner. The provisioner refuses production mode and non-loopback database hosts.
+
+## Local authentication API
 
 | Method | Endpoint | Purpose |
 | --- | --- | --- |
-| POST | /api/v1/auth/register | Public registration; always grants only the learner role |
-| POST | /api/v1/auth/login | Verifies a password and creates a session |
-| GET | /api/v1/auth/me | Returns the current authenticated user and roles |
-| POST | /api/v1/auth/refresh | Rotates the session token and extends expiry |
-| POST | /api/v1/auth/logout | Revokes the current session and clears the cookie |
+| GET | `/api/v1/auth/config` | Return enabled sign-in options; never returns provider secrets |
+| GET | `/api/v1/auth/oidc/login` | Begin external sign-in |
+| GET | `/api/v1/auth/oidc/callback` | Validate provider response and create an EduSphere session |
+| POST | `/api/v1/auth/register` | Local public registration; always grants only learner |
+| POST | `/api/v1/auth/login` | Local password login |
+| GET | `/api/v1/auth/me` | Return the current user and roles |
+| POST | `/api/v1/auth/refresh` | Rotate the session token and extend expiry |
+| POST | `/api/v1/auth/logout` | Revoke the current session and clear the cookie |
 
 ## Password and session handling
 
-- Passwords are hashed with Node.js scrypt; plaintext passwords are never stored.
+- Local passwords are hashed with Node.js scrypt; plaintext passwords are never stored.
 - Session tokens are random, opaque values delivered only in an HttpOnly cookie.
 - PostgreSQL stores a SHA-256 hash of each session token, never the browser's raw token.
 - Sessions expire after seven days. Refresh rotates the token, so the previous cookie becomes invalid.
@@ -25,38 +66,25 @@ The Express API provides a database-backed session flow:
 
 ## Role and resource rules
 
-- Public registration can create only a learner. Any role field submitted by the browser is ignored.
+- Public password registration and new OIDC registration create only a learner.
 - Instructor, course-author, assessor, and administrator privileges must be assigned through a trusted operator workflow; there is no public role-grant endpoint.
-- requireAnyRole provides role-based route protection.
-- canManageCourse checks administrator privilege, instructor/course-author role, ownership, or an explicit course membership.
-- canAssessCourse requires administrator privilege or an assessor role plus an explicit assessor membership.
-- requireCourseManager and requireCourseAssessor expose these checks as route middleware for subsequent course and grading modules.
-
-## Verification evidence
-
-GitHub Actions run #49 passed the production builds, TypeScript checks, 24 API integration tests (including provisioned demo-role login and workspace access), FastAPI tests, migration/seed verification, PostgreSQL readiness, and one Chromium browser E2E scenario covering the multi-role LMS journey. The authentication suite covers learner-only registration, duplicate email conflicts, trusted-origin enforcement, session lookup, normalized login, generic credential failure, refresh rotation, logout revocation, and course ownership/assessor membership checks.
+- `requireAnyRole` provides role-based route protection.
+- `canManageCourse` checks administrator privilege, instructor/course-author role, ownership, or an explicit course membership.
+- `canAssessCourse` requires administrator privilege or an assessor role plus an explicit assessor membership.
+- `requireCourseManager` and `requireCourseAssessor` expose these checks as route middleware.
 
 ## Local demo accounts
 
-The SQL seed creates synthetic instructor and learner records without passwords. To sign in through the browser, set `EDUSPHERE_DEMO_PASSWORD` in the repository-root `.env` to a unique 12–128 character local-only passphrase, then run:
+Set `EDUSPHERE_DEMO_PASSWORD` in the repository-root `.env` to a unique 12–128 character local-only passphrase, then run:
 
-    npm run demo:accounts
+```bash
+npm run demo:accounts
+```
 
-The provisioner hashes the password with the same scrypt scheme used by login, ensures the three local accounts (`instructor@edusphere.local`, `learner@edusphere.local`, and `assessor@edusphere.local`) have the intended roles, and assigns the demo assessor to active courses owned by the demo instructor. Re-run it after creating another course as the demo instructor. It refuses `NODE_ENV=production` and refuses non-loopback database hosts. It does not add a public role-grant endpoint and is not a production account-administration workflow.
+The provisioner creates the local instructor, learner, and assessor accounts and assigns the assessor to the demo instructor's active courses. Re-run it after creating another course as the demo instructor. It does not add a public role-grant endpoint and is not a production account-administration workflow.
 
-## Local API test
+## Verification and remaining production work
 
-After PostgreSQL is running and the initial migration has been applied:
+The CI suite validates the local session flow and the authentication configuration endpoint. A real OIDC provider has **not** yet been connected in this repository's hosted environment; finish the provider-console callback registration, set the API environment values, and test a real provider callback before treating external sign-in as production-verified.
 
-    npm run test:api
-
-The integration suite uses the configured DATABASE_URL, inserts synthetic users/courses, and removes those test fixtures after the run. CI also starts the production web/API processes and runs the multi-role Chromium journey against PostgreSQL. A manual Windows browser review at the configured web/API origins remains useful for responsive layout and local environment validation.
-
-## Deliberate limitations before production
-
-- Email ownership verification is not implemented; registrations are active immediately.
-- Password reset and account recovery are not implemented.
-- The rate limiter is process-local. A multi-instance production deployment must use a shared Redis-backed limiter.
-- Privileged role assignment is operator-controlled; there is no production admin UI/API for managing privileged roles. The demo-account provisioner is restricted to local loopback databases.
-- Email ownership verification, password reset, and account recovery are not implemented.
-- A production release still needs security review, origin/cookie validation against the deployed domain, monitoring, and operational recovery procedures. The automated multi-role Chromium browser journey passes in CI; manual Windows browser review remains pending.
+Email ownership verification for local registrations, password reset/recovery, shared Redis-backed rate limiting, privileged-role administration, production monitoring, and operational recovery still require implementation and review. Manual browser review and production security review remain separate release gates.

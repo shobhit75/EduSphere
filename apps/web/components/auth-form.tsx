@@ -1,9 +1,9 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { authRequest, type AuthUser } from '@/lib/auth-api';
+import { authRequest, oidcLoginUrl, type AuthProviderSettings, type AuthUser } from '@/lib/auth-api';
 
 type AuthMode = 'login' | 'register';
 
@@ -19,6 +19,22 @@ export function AuthForm({ mode }: AuthFormProps) {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [provider, setProvider] = useState<AuthProviderSettings>({ mode: 'local', localPasswordEnabled: true, oidcEnabled: false, providerName: 'Organization account' });
+  const [providerReady, setProviderReady] = useState(false);
+  const requestedPath = typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('next');
+  const safeNextPath = requestedPath && requestedPath.startsWith('/') && !requestedPath.startsWith('//') && !requestedPath.includes('\\') ? requestedPath : '/workspace';
+
+  useEffect(() => {
+    let active = true;
+    authRequest<{ auth: AuthProviderSettings }>('config')
+      .then((result) => { if (active) setProvider(result.auth); })
+      .catch(() => { /* Keep local sign-in available when external sign-in is not configured. */ })
+      .finally(() => { if (active) setProviderReady(true); });
+    if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('error') === 'external_login_failed') {
+      setError('Organization sign-in did not complete. Please try again.');
+    }
+    return () => { active = false; };
+  }, []);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -78,6 +94,7 @@ export function AuthForm({ mode }: AuthFormProps) {
             : 'Continue your courses, follow your progress, and pick up where you left off.'}
         </p>
 
+        {provider.localPasswordEnabled && (
         <form className="auth-form" onSubmit={handleSubmit}>
           {isRegistration && (
             <label className="field">
@@ -139,19 +156,32 @@ export function AuthForm({ mode }: AuthFormProps) {
             <span aria-hidden="true">↗</span>
           </button>
         </form>
+        )}
 
-        <p className="auth-switch">
+        {provider.oidcEnabled && (
+          <div className="auth-provider-section">
+            {provider.localPasswordEnabled && <div className="auth-divider"><span>OR</span></div>}
+            <a className="auth-provider-button" href={oidcLoginUrl(safeNextPath)}>
+              Continue with {provider.providerName} <span aria-hidden="true">↗</span>
+            </a>
+            <p className="auth-provider-note">Your organization verifies your identity. EduSphere manages course access and roles separately.</p>
+          </div>
+        )}
+
+        {provider.localPasswordEnabled && <p className="auth-switch">
           {isRegistration ? 'Already have an account?' : 'New to EduSphere?'}{' '}
           <Link href={isRegistration ? '/login' : '/register'}>
             {isRegistration ? 'Sign in' : 'Create an account'}
           </Link>
-        </p>
+        </p>}
+        {!providerReady && <p className="auth-provider-note">Checking sign-in options…</p>}
+        {!provider.localPasswordEnabled && !provider.oidcEnabled && <p className="auth-error" role="alert">External sign-in is not configured. Add the OpenID Connect provider settings to the API environment.</p>}
       </section>
 
       <p className="auth-legal">
         {isRegistration
           ? 'New public accounts start with the learner role. Course staff access is assigned separately.'
-          : 'Your session is protected by a server-managed, HttpOnly cookie.'}
+          : provider.localPasswordEnabled ? 'Your session is protected by a server-managed, HttpOnly cookie.' : 'Sign-in is delegated to your configured identity provider; EduSphere controls application roles.'}
       </p>
     </main>
   );

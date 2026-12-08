@@ -2,7 +2,8 @@ import { Router, type RequestHandler } from 'express';
 import { and, asc, desc, eq, inArray, isNull, max, or } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import { db } from '@edusphere/database/client';
-import { courseMembers, courseVersions, courses, lessonContentTypeEnum, lessons, topics, users } from '@edusphere/database/schema';
+import { assessmentOptions, assessmentQuestions, assessmentVersions, assessments, courseMembers, courseVersions, courses, lessonContentTypeEnum, lessonPrerequisites, lessons, rubricCriteria, topics, users } from '@edusphere/database/schema';
+import { createMediaUploadUrl } from '../media/storage.js';
 import { requireAnyRole, requireAuthenticatedUser, requireCourseManager } from '../auth/authorization.js';
 
 const router = Router();
@@ -123,7 +124,7 @@ router.post('/', ...requireCourseAuthor, requireTrustedOrigin, async (request, r
     const body = isRecord(request.body) ? request.body : {};
     const title = requiredText(body.title, 220);
     const description = optionalText(body.description, 10_000);
-    if (!title || (body.description !== undefined && description === null)) {
+    if (!title || (body.description !== undefined && body.description !== null && body.description !== '' && description === null)) {
       response.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'A course title of 1–220 characters and an optional description up to 10,000 characters are required.' } });
       return;
     }
@@ -172,7 +173,7 @@ router.post('/:courseId/topics', requireAuthenticatedUser, requireCourseManager(
     const body = isRecord(request.body) ? request.body : {};
     const title = requiredText(body.title, 220);
     const description = optionalText(body.description, 10_000);
-    if (!title || (body.description !== undefined && description === null)) {
+    if (!title || (body.description !== undefined && body.description !== null && body.description !== '' && description === null)) {
       response.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Provide a valid topic title and optional description.' } });
       return;
     }
@@ -207,9 +208,9 @@ router.post('/:courseId/topics/:topicId/lessons', requireAuthenticatedUser, requ
       ? null : Number(body.estimatedMinutes);
 
     if (!title || !allowedLessonTypes.has(String(contentType)) ||
-      (body.summary !== undefined && summary === null) ||
-      (body.body !== undefined && lessonBody === null) ||
-      (body.contentUrl !== undefined && contentUrl === null) ||
+      (body.summary !== undefined && body.summary !== null && body.summary !== '' && summary === null) ||
+      (body.body !== undefined && body.body !== null && body.body !== '' && lessonBody === null) ||
+      (body.contentUrl !== undefined && body.contentUrl !== null && body.contentUrl !== '' && contentUrl === null) ||
       (estimatedMinutes !== null && (!Number.isInteger(estimatedMinutes) || estimatedMinutes < 1 || estimatedMinutes > 1440)) ||
       (contentType === 'text' && !lessonBody) || (contentType !== 'text' && !contentUrl)) {
       response.status(400).json({
@@ -250,6 +251,328 @@ router.post('/:courseId/topics/:topicId/lessons', requireAuthenticatedUser, requ
     await db.update(courses).set({ updatedAt: new Date() }).where(eq(courses.id, courseId));
     response.status(201).json({ data: { lesson } });
   } catch (error) { next(error); }
+});
+
+
+router.post('/:courseId/draft', requireAuthenticatedUser, requireCourseManager(), requireTrustedOrigin, async (request, response, next) => {
+  try {
+    const courseId = request.params.courseId as string;
+    const created = await db.transaction(async (tx) => {
+      const [course] = await tx.select({ id: courses.id }).from(courses)
+        .where(and(eq(courses.id, courseId), isNull(courses.deletedAt))).for('update').limit(1);
+      if (!course) return { error: 'COURSE_NOT_FOUND' as const };
+
+      const [existingDraft] = await tx.select().from(courseVersions)
+        .where(and(eq(courseVersions.courseId, courseId), eq(courseVersions.status, 'draft')))
+        .orderBy(desc(courseVersions.versionNumber)).limit(1);
+      if (existingDraft) return { version: existingDraft, alreadyExists: true };
+
+      const [source] = await tx.select().from(courseVersions)
+        .where(and(eq(courseVersions.courseId, courseId), eq(courseVersions.status, 'published')))
+        .orderBy(desc(courseVersions.versionNumber)).limit(1);
+      if (!source) return { error: 'PUBLISHED_VERSION_REQUIRED' as const };
+
+      const [latestNumber] = await tx.select({ value: max(courseVersions.versionNumber) })
+        .from(courseVersions).where(eq(courseVersions.courseId, courseId));
+      const [draft] = await tx.insert(courseVersions).values({
+        courseId,
+        versionNumber: (latestNumber.value ?? source.versionNumber) + 1,
+        title: source.title,
+        description: source.description,
+        status: 'draft',
+        createdBy: request.auth!.userId,
+      }).returning();
+
+      const lessonMap = new Map<string, string>();
+      const sourceTopics = await tx.select().from(topics)
+        .where(eq(topics.courseVersionId, source.id)).orderBy(asc(topics.position));
+
+      for (const sourceTopic of sourceTopics) {
+        const [newTopic] = await tx.insert(topics).values({
+          courseVersionId: draft.id,
+          title: sourceTopic.title,
+          description: sourceTopic.description,
+          position: sourceTopic.position,
+        }).returning();
+
+        const sourceLessons = await tx.select().from(lessons)
+          .where(eq(lessons.topicId, sourceTopic.id)).orderBy(asc(lessons.position));
+        for (const sourceLesson of sourceLessons) {
+          const [newLesson] = await tx.insert(lessons).values({
+            courseVersionId: draft.id,
+            topicId: newTopic.id,
+            title: sourceLesson.title,
+            summary: sourceLesson.summary,
+            contentType: sourceLesson.contentType,
+            body: sourceLesson.body,
+            contentUrl: sourceLesson.contentUrl,
+            estimatedMinutes: sourceLesson.estimatedMinutes,
+            position: sourceLesson.position,
+            isPreview: sourceLesson.isPreview,
+          }).returning();
+          lessonMap.set(sourceLesson.id, newLesson.id);
+        }
+      }
+
+      const prerequisites = await tx.select().from(lessonPrerequisites)
+        .where(eq(lessonPrerequisites.courseVersionId, source.id));
+      for (const prerequisite of prerequisites) {
+        const lessonId = lessonMap.get(prerequisite.lessonId);
+        const prerequisiteLessonId = lessonMap.get(prerequisite.prerequisiteLessonId);
+        if (lessonId && prerequisiteLessonId) {
+          await tx.insert(lessonPrerequisites).values({
+            courseVersionId: draft.id,
+            lessonId,
+            prerequisiteLessonId,
+          }).onConflictDoNothing();
+        }
+      }
+
+      // Copy the latest assessment configuration with the course version. Attempts and
+      // grades remain attached to the old version, while learners of the new version
+      // receive the same assessment content and settings.
+      const sourceAssessments = await tx.select().from(assessments)
+        .where(eq(assessments.courseVersionId, source.id)).orderBy(asc(assessments.position));
+      for (const sourceAssessment of sourceAssessments) {
+        const [newAssessment] = await tx.insert(assessments).values({
+          courseVersionId: draft.id,
+          lessonId: sourceAssessment.lessonId ? lessonMap.get(sourceAssessment.lessonId) ?? null : null,
+          kind: sourceAssessment.kind,
+          title: sourceAssessment.title,
+          instructions: sourceAssessment.instructions,
+          position: sourceAssessment.position,
+        }).returning();
+
+        const [publishedAssessmentVersion] = await tx.select().from(assessmentVersions)
+          .where(and(
+            eq(assessmentVersions.assessmentId, sourceAssessment.id),
+            eq(assessmentVersions.courseVersionId, source.id),
+            eq(assessmentVersions.isPublished, true),
+          )).orderBy(desc(assessmentVersions.versionNumber)).limit(1);
+        const [latestAssessmentVersion] = publishedAssessmentVersion ? [publishedAssessmentVersion] : await tx.select().from(assessmentVersions)
+          .where(and(
+            eq(assessmentVersions.assessmentId, sourceAssessment.id),
+            eq(assessmentVersions.courseVersionId, source.id),
+          )).orderBy(desc(assessmentVersions.versionNumber)).limit(1);
+        const sourceAssessmentVersion = publishedAssessmentVersion ?? latestAssessmentVersion;
+        if (!sourceAssessmentVersion) continue;
+
+        const [newAssessmentVersion] = await tx.insert(assessmentVersions).values({
+          assessmentId: newAssessment.id,
+          courseVersionId: draft.id,
+          versionNumber: 1,
+          attemptLimit: sourceAssessmentVersion.attemptLimit,
+          passMark: sourceAssessmentVersion.passMark,
+          timeLimitMinutes: sourceAssessmentVersion.timeLimitMinutes,
+          requiredForCompletion: sourceAssessmentVersion.requiredForCompletion,
+          isPublished: sourceAssessmentVersion.isPublished,
+          publishedAt: sourceAssessmentVersion.isPublished ? new Date() : null,
+        }).returning();
+
+        const sourceQuestions = await tx.select().from(assessmentQuestions)
+          .where(eq(assessmentQuestions.assessmentVersionId, sourceAssessmentVersion.id))
+          .orderBy(asc(assessmentQuestions.position));
+        for (const sourceQuestion of sourceQuestions) {
+          const [newQuestion] = await tx.insert(assessmentQuestions).values({
+            assessmentVersionId: newAssessmentVersion.id,
+            questionType: sourceQuestion.questionType,
+            prompt: sourceQuestion.prompt,
+            points: sourceQuestion.points,
+            position: sourceQuestion.position,
+          }).returning();
+          const sourceOptions = await tx.select().from(assessmentOptions)
+            .where(eq(assessmentOptions.questionId, sourceQuestion.id))
+            .orderBy(asc(assessmentOptions.position));
+          if (sourceOptions.length) {
+            await tx.insert(assessmentOptions).values(sourceOptions.map((option) => ({
+              questionId: newQuestion.id,
+              label: option.label,
+              optionText: option.optionText,
+              isCorrect: option.isCorrect,
+              position: option.position,
+            })));
+          }
+        }
+
+        const sourceCriteria = await tx.select().from(rubricCriteria)
+          .where(eq(rubricCriteria.assessmentVersionId, sourceAssessmentVersion.id))
+          .orderBy(asc(rubricCriteria.position));
+        if (sourceCriteria.length) {
+          await tx.insert(rubricCriteria).values(sourceCriteria.map((criterion) => ({
+            assessmentVersionId: newAssessmentVersion.id,
+            name: criterion.name,
+            description: criterion.description,
+            maxPoints: criterion.maxPoints,
+            position: criterion.position,
+          })));
+        }
+      }
+
+      await tx.update(courses).set({ updatedAt: new Date() }).where(eq(courses.id, courseId));
+      return { version: draft, alreadyExists: false };
+    });
+
+    if ('error' in created) {
+      response.status(created.error === 'COURSE_NOT_FOUND' ? 404 : 409).json({
+        error: {
+          code: created.error,
+          message: created.error === 'COURSE_NOT_FOUND'
+            ? 'Course not found.'
+            : 'Publish the first course version before creating another editable version.',
+        },
+      });
+      return;
+    }
+    response.status(created.alreadyExists ? 200 : 201).json({
+      data: { version: created.version, alreadyExists: created.alreadyExists },
+    });
+  } catch (error) { next(error); }
+});
+
+router.patch('/:courseId', requireAuthenticatedUser, requireCourseManager(), requireTrustedOrigin, async (request, response, next) => {
+  try {
+    const courseId = request.params.courseId as string;
+    const body = isRecord(request.body) ? request.body : {};
+    const title = body.title === undefined ? undefined : requiredText(body.title, 220);
+    const description = body.description === undefined ? undefined : optionalText(body.description, 10_000);
+    if ((body.title !== undefined && !title) ||
+      (body.description !== undefined && body.description !== null && body.description !== '' && description === null) ||
+      (title === undefined && description === undefined)) {
+      response.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Provide a valid course title or description to update.' } });
+      return;
+    }
+    const [draft] = await db.select().from(courseVersions)
+      .where(and(eq(courseVersions.courseId, courseId), eq(courseVersions.status, 'draft')))
+      .orderBy(desc(courseVersions.versionNumber)).limit(1);
+    if (!draft) {
+      response.status(409).json({ error: { code: 'NO_EDITABLE_DRAFT', message: 'Create an editable draft version before changing a published course.' } });
+      return;
+    }
+    const [updated] = await db.update(courseVersions).set({
+      ...(title !== undefined ? { title } : {}),
+      ...(description !== undefined ? { description } : {}),
+      updatedAt: new Date(),
+    }).where(and(eq(courseVersions.id, draft.id), eq(courseVersions.status, 'draft'))).returning();
+    await db.update(courses).set({ updatedAt: new Date() }).where(eq(courses.id, courseId));
+    response.status(200).json({ data: { version: updated } });
+  } catch (error) { next(error); }
+});
+
+router.patch('/:courseId/topics/:topicId', requireAuthenticatedUser, requireCourseManager(), requireTrustedOrigin, async (request, response, next) => {
+  try {
+    const courseId = request.params.courseId as string;
+    const topicId = request.params.topicId as string;
+    const body = isRecord(request.body) ? request.body : {};
+    const title = requiredText(body.title, 220);
+    const description = optionalText(body.description, 10_000);
+    if (!title || (body.description !== undefined && body.description !== null && body.description !== '' && description === null)) {
+      response.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Provide a valid topic title and optional description.' } });
+      return;
+    }
+    const [draft] = await db.select({ id: courseVersions.id }).from(courseVersions)
+      .where(and(eq(courseVersions.courseId, courseId), eq(courseVersions.status, 'draft')))
+      .orderBy(desc(courseVersions.versionNumber)).limit(1);
+    if (!draft) {
+      response.status(409).json({ error: { code: 'NO_EDITABLE_DRAFT', message: 'This course has no editable draft version.' } });
+      return;
+    }
+    const [updated] = await db.update(topics).set({
+      title, description, updatedAt: new Date(),
+    }).where(and(eq(topics.id, topicId), eq(topics.courseVersionId, draft.id))).returning();
+    if (!updated) {
+      response.status(404).json({ error: { code: 'TOPIC_NOT_FOUND', message: 'Topic not found in the current draft.' } });
+      return;
+    }
+    response.status(200).json({ data: { topic: updated } });
+  } catch (error) { next(error); }
+});
+
+router.patch('/:courseId/topics/:topicId/lessons/:lessonId', requireAuthenticatedUser, requireCourseManager(), requireTrustedOrigin, async (request, response, next) => {
+  try {
+    const courseId = request.params.courseId as string;
+    const topicId = request.params.topicId as string;
+    const lessonId = request.params.lessonId as string;
+    const body = isRecord(request.body) ? request.body : {};
+    const title = requiredText(body.title, 220);
+    const summary = optionalText(body.summary, 10_000);
+    const lessonBody = optionalText(body.body, 100_000);
+    const contentUrl = optionalText(body.contentUrl, 2_000);
+    const contentType = body.contentType;
+    const estimatedMinutes = body.estimatedMinutes === undefined || body.estimatedMinutes === null || body.estimatedMinutes === ''
+      ? null : Number(body.estimatedMinutes);
+    if (!title || !allowedLessonTypes.has(String(contentType)) ||
+      (body.summary !== undefined && body.summary !== null && body.summary !== '' && summary === null) ||
+      (body.body !== undefined && body.body !== null && body.body !== '' && lessonBody === null) ||
+      (body.contentUrl !== undefined && body.contentUrl !== null && body.contentUrl !== '' && contentUrl === null) ||
+      (estimatedMinutes !== null && (!Number.isInteger(estimatedMinutes) || estimatedMinutes < 1 || estimatedMinutes > 1440)) ||
+      (contentType === 'text' && !lessonBody) || (contentType !== 'text' && !contentUrl)) {
+      response.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Provide a title, valid content type and lesson content; duration must be 1–1,440 minutes.' } });
+      return;
+    }
+    if (contentUrl) {
+      try {
+        const parsedUrl = new URL(contentUrl);
+        if (!['http:', 'https:'].includes(parsedUrl.protocol)) throw new Error('Unsupported content URL.');
+      } catch {
+        response.status(400).json({ error: { code: 'INVALID_CONTENT_URL', message: 'Lesson content URL must use HTTP or HTTPS.' } });
+        return;
+      }
+    }
+    const [draft] = await db.select({ id: courseVersions.id }).from(courseVersions)
+      .where(and(eq(courseVersions.courseId, courseId), eq(courseVersions.status, 'draft')))
+      .orderBy(desc(courseVersions.versionNumber)).limit(1);
+    if (!draft) {
+      response.status(409).json({ error: { code: 'NO_EDITABLE_DRAFT', message: 'This course has no editable draft version.' } });
+      return;
+    }
+    const [updated] = await db.update(lessons).set({
+      title, summary, body: lessonBody, contentType: contentType as typeof lessonContentTypeEnum.enumValues[number],
+      contentUrl, estimatedMinutes, updatedAt: new Date(),
+    }).where(and(
+      eq(lessons.id, lessonId),
+      eq(lessons.topicId, topicId),
+      eq(lessons.courseVersionId, draft.id),
+    )).returning();
+    if (!updated) {
+      response.status(404).json({ error: { code: 'LESSON_NOT_FOUND', message: 'Lesson not found in the current draft topic.' } });
+      return;
+    }
+    await db.update(courses).set({ updatedAt: new Date() }).where(eq(courses.id, courseId));
+    response.status(200).json({ data: { lesson: updated } });
+  } catch (error) { next(error); }
+});
+
+router.post('/:courseId/media/upload-url', requireAuthenticatedUser, requireCourseManager(), requireTrustedOrigin, async (request, response) => {
+  const courseId = request.params.courseId as string;
+  const body = isRecord(request.body) ? request.body : {};
+  const fileName = requiredText(body.fileName, 300);
+  const contentType = requiredText(body.contentType, 120);
+  const sizeBytes = Number(body.sizeBytes);
+  if (!fileName || !contentType || !Number.isSafeInteger(sizeBytes) || sizeBytes < 1) {
+    response.status(400).json({ error: { code: 'INVALID_UPLOAD', message: 'Provide a file name, supported content type, and positive file size.' } });
+    return;
+  }
+  const [draft] = await db.select({ id: courseVersions.id }).from(courseVersions)
+    .where(and(eq(courseVersions.courseId, courseId), eq(courseVersions.status, 'draft')))
+    .orderBy(desc(courseVersions.versionNumber)).limit(1);
+  if (!draft) {
+    response.status(409).json({ error: { code: 'NO_EDITABLE_DRAFT', message: 'Create an editable draft before uploading course content.' } });
+    return;
+  }
+  try {
+    const upload = createMediaUploadUrl({ courseId, fileName, contentType, sizeBytes });
+    response.status(201).json({ data: upload });
+  } catch (error) {
+    const code = error instanceof Error ? error.message : 'MEDIA_UPLOAD_FAILED';
+    const messages: Record<string, { status: number; message: string }> = {
+      MEDIA_STORAGE_NOT_CONFIGURED: { status: 503, message: 'Course media storage is not configured. Add the S3-compatible storage settings to the API environment.' },
+      UNSUPPORTED_MEDIA_TYPE: { status: 415, message: 'Only PDF, MP4, WebM, and QuickTime video files are supported.' },
+      PDF_TOO_LARGE: { status: 413, message: 'PDF files must be 50 MB or smaller.' },
+      VIDEO_TOO_LARGE: { status: 413, message: 'Video files must be 500 MB or smaller.' },
+    };
+    const result = messages[code] ?? { status: 500, message: 'Could not prepare the media upload.' };
+    response.status(result.status).json({ error: { code, message: result.message } });
+  }
 });
 
 router.post('/:courseId/publish', requireAuthenticatedUser, requireCourseManager(), requireTrustedOrigin, async (request, response, next) => {

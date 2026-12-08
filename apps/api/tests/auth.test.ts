@@ -31,6 +31,17 @@ function principal(userId: string, email: string, displayName: string, roles: Ap
 }
 
 describe('authentication and authorization', () => {
+
+  it('returns configured sign-in options without exposing provider credentials', async () => {
+    const response = await request(app).get('/api/v1/auth/config').expect(200);
+    expect(response.body.data.auth).toMatchObject({
+      localPasswordEnabled: true,
+      oidcEnabled: false,
+      providerName: expect.any(String),
+    });
+    if (process.env.OIDC_CLIENT_SECRET) expect(JSON.stringify(response.body)).not.toContain(process.env.OIDC_CLIENT_SECRET);
+  });
+
   it('registers a learner and ignores any requested privileged role', async () => {
     const response = await request(app)
       .post('/api/v1/auth/register')

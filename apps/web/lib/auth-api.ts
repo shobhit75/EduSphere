@@ -51,3 +51,14 @@ export async function authRequest<T = AuthResponse>(
 
   return payload.data as T;
 }
+
+export interface AuthProviderSettings {
+  mode: 'local' | 'hybrid' | 'oidc';
+  localPasswordEnabled: boolean;
+  oidcEnabled: boolean;
+  providerName: string;
+}
+
+export function oidcLoginUrl(nextPath: string): string {
+  return API_BASE + '/api/v1/auth/oidc/login?next=' + encodeURIComponent(nextPath);
+}

@@ -257,9 +257,22 @@ export default function LearningCoursePage() {
               {lesson.lesson.summary && <p className="learning-lesson-summary">{lesson.lesson.summary}</p>}
               {lesson.lesson.contentType === 'text' && lesson.lesson.body ? (
                 <div className="learning-lesson-body">{lesson.lesson.body}</div>
-              ) : lesson.lesson.contentUrl ? (
+              ) : lesson.lesson.contentType === 'video' && lesson.lesson.contentUrl ? (
+                <div className="learning-media-panel">
+                  <video className="learning-media-video" controls playsInline preload="metadata">
+                    <source src={lesson.lesson.contentUrl} />
+                    Your browser does not support HTML video playback.
+                  </video>
+                  <a className="quiet-link" href={lesson.lesson.contentUrl} target="_blank" rel="noreferrer">Open video in a new tab ↗</a>
+                </div>
+              ) : lesson.lesson.contentType === 'file' && lesson.lesson.contentUrl ? (
+                <div className="learning-media-panel">
+                  <iframe className="learning-media-pdf" title={lesson.lesson.title + ' PDF'} src={lesson.lesson.contentUrl} loading="lazy" />
+                  <a className="quiet-link" href={lesson.lesson.contentUrl} target="_blank" rel="noreferrer">Open or download PDF ↗</a>
+                </div>
+              ) : lesson.lesson.contentType === 'external' && lesson.lesson.contentUrl ? (
                 <div className="learning-external-content">
-                  <p>This lesson opens its linked learning resource.</p>
+                  <p>This lesson includes an external learning resource.</p>
                   <a className="primary-link" href={lesson.lesson.contentUrl} target="_blank" rel="noreferrer">Open lesson resource ↗</a>
                 </div>
               ) : <p className="studio-message studio-error">This lesson does not have playable content yet.</p>}

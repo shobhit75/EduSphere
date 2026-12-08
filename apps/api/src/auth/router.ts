@@ -12,6 +12,7 @@ import {
   setSessionCookie,
 } from './session.js';
 import { requireAuthenticatedUser } from './authorization.js';
+import { isLocalPasswordEnabled } from './oidc-router.js';
 
 const router = Router();
 const configuredOrigin = new URL(process.env.WEB_ORIGIN ?? 'http://localhost:3000').origin;
@@ -112,6 +113,10 @@ const loginLimit = createIpRateLimiter(10, 15 * 60 * 1000);
 const refreshLimit = createIpRateLimiter(30, 60 * 1000);
 
 router.post('/register', requireTrustedOrigin, registrationLimit, async (request, response, next) => {
+  if (!isLocalPasswordEnabled()) {
+    response.status(403).json({ error: { code: 'PASSWORD_AUTH_DISABLED', message: 'Use the configured organization sign-in to access EduSphere.' } });
+    return;
+  }
   try {
     if (!isRecord(request.body)) {
       response.status(400).json({ error: { code: 'INVALID_REQUEST', message: 'A JSON request body is required.' } });
@@ -190,6 +195,10 @@ router.post('/register', requireTrustedOrigin, registrationLimit, async (request
 });
 
 router.post('/login', requireTrustedOrigin, loginLimit, async (request, response, next) => {
+  if (!isLocalPasswordEnabled()) {
+    response.status(403).json({ error: { code: 'PASSWORD_AUTH_DISABLED', message: 'Use the configured organization sign-in to access EduSphere.' } });
+    return;
+  }
   try {
     const body = isRecord(request.body) ? request.body : {};
     const email = normalizeEmail(body.email);

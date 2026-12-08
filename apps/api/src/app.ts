@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import { sql } from 'drizzle-orm';
 import { db } from '@edusphere/database/client';
 import { authRouter } from './auth/router.js';
+import { oidcRouter } from './auth/oidc-router.js';
 import { coursesRouter } from './courses/router.js';
 import { learningRouter } from './learning/router.js';
 import { assessmentsRouter } from './assessments/router.js';
@@ -42,6 +43,7 @@ app.get('/api/v1/health', async (_request, response) => {
   }
 });
 
+app.use('/api/v1/auth', oidcRouter);
 app.use('/api/v1/auth', authRouter);
 app.use('/api/v1/courses', coursesRouter);
 app.use('/api/v1/learning', learningRouter);
