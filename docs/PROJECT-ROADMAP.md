@@ -15,9 +15,9 @@ This roadmap is the working source of truth for what we are building, in what or
 | Stage | What we do | Exit condition |
 | --- | --- | --- |
 | 0. Product definition | Define users, workflows, scope, constraints, and architecture | User journeys and architecture boundaries are documented |
-| 1. Engineering foundation | Create web, API, Python service, local infrastructure, environment rules, and CI baseline | All services start locally; health, type, and lint checks work |
+| 1. Engineering foundation | Create web, API, Python service, local infrastructure, environment rules, and CI baseline | CI build/typecheck/FastAPI/PostgreSQL readiness checks pass; Windows local run pending |
 | 2. Domain data model | Design PostgreSQL entities, relations, constraints, indexes, migrations, and seed data | ER diagram and migrations match the learning domain (schema/migration/ERD/seed implemented; CI and local DB validation pending) |
-| 3. Identity and authorization | Add sign-in/session lifecycle, role permissions, course ownership, enrollment checks, and resource access | Negative authorization tests prove users cannot cross boundaries |
+| 3. Identity and authorization | Add sign-in/session lifecycle, role permissions, course ownership, enrollment checks, and resource access | Registration/login/session rotation/revocation and course-scope authorization tests pass (implementation in progress) |
 | 4. Course authoring and learner UI | Build catalog, instructor authoring, learner dashboard, lesson player, assessment and assignment screens, admin reporting | Key screens work responsively with loading, empty, validation, and error states |
 | 5. Core learning APIs | Implement course/topic/lesson, enrollment, progress, attempt, submission, grading, feedback, and certificate REST modules | API contracts and integration tests cover the main flows |
 | 6. Progress and assessment rules | Add prerequisites, sequential unlocks, deadlines, attempt policies, grading states, re-evaluation, and eligibility | Server-side workflow tests prove the rules, including boundary cases |
@@ -39,8 +39,8 @@ All 15 assessments are mandatory. These statuses are conservative. Code in GitHu
 | --- | --- | --- |
 | 01 | Learner and author frontend | Not started |
 | 02 | LMS backend APIs | Not started |
-| 03 | Learning data model | In progress — schema, SQL migration, ERD, and synthetic seed committed; local migration verification pending |
-| 04 | Learning authorization | Not started |
+| 03 | Learning data model | CI verified (schema, migration, seed repeatability, builds); Windows local verification pending |
+| 04 | Learning authorization | In progress — secure session API and course-scope RBAC implemented; integration tests added, CI pending |
 | 05 | Python grading and content utilities | Not started |
 | 06 | FastAPI learning analytics | Not started |
 | 07 | Progress and assessment engine | Not started |
@@ -48,7 +48,7 @@ All 15 assessments are mandatory. These statuses are conservative. Code in GitHu
 | 09 | Docker LMS environment | In progress |
 | 10 | Git and course-content governance | Not started |
 | 11 | LMS CI/CD | In progress — foundational CI verification workflow added; full security/image/staging/release pipeline remains |
-| 12 | Learning workflow testing | Not started |
+| 12 | Learning workflow testing | In progress — authentication/session and resource-authorization integration tests added; full learner-workflow suite remains |
 | 13 | LMS API documentation | Not started |
 | 14 | LMS deployment | Not started |
 | 15 | LMS incident simulation | Not started |
@@ -88,12 +88,14 @@ For every milestone, record:
 6. Known limitations and whether any integration is mocked or sandbox-only.
 7. Commit and pull-request links.
 
-## Current database-model checkpoint
+## Current engineering checkpoint
 
 - Automated workflow: `.github/workflows/foundation.yml` runs on pushes and pull requests to `main`.
-- CI starts PostgreSQL 17 and Redis 7, creates the npm lockfile, installs with `npm ci`, applies migrations twice, seeds twice, checks fixture counts, builds/typechecks workspaces, tests FastAPI, and checks Express PostgreSQL readiness.
-- On a push to `main`, CI commits the generated `package-lock.json` once if it is absent; pull-request runs never write to the repository.
-## Current database-model checkpoint
+- CI starts PostgreSQL 17 and Redis 7, syncs the npm lockfile, installs with `npm ci`, applies migrations twice, seeds twice, checks fixture counts, builds/typechecks workspaces, runs the Express authentication/authorization integration suite, tests FastAPI, and checks Express PostgreSQL readiness.
+- On a push to `main`, CI commits any lockfile changes; pull-request runs never write to the repository.
+- Foundation and database setup passed in GitHub Actions run #7; Windows local execution remains unverified.
+
+## Current authentication checkpoint
 
 - Drizzle typed schema: `packages/database/src/schema.ts`.
 - Initial PostgreSQL migration: `packages/database/drizzle/migrations/0001_initial_schema.sql`.
@@ -101,7 +103,11 @@ For every milestone, record:
 - Synthetic starter fixtures: `npm run db:seed`.
 - Data dictionary and integrity decisions: [DATA-MODEL.md](DATA-MODEL.md).
 - Relationship diagram: [ERD.md](ERD.md).
-- **Verified in GitHub Actions run #6:** npm lockfile resolution/install and commit, Docker Compose validation, migration + rerun, seed + rerun and row assertions, production builds, TypeScript checks, FastAPI health test, and Express PostgreSQL readiness. Windows local execution remains unverified.
+- Authentication routes: POST /register, POST /login, GET /me, POST /refresh, and POST /logout.
+- Password hashing: Node scrypt; session cookie: HttpOnly, SHA-256 token hash stored in PostgreSQL, seven-day expiry, rotation, and revocation.
+- Public registration grants only the learner role. Resource helpers enforce course ownership/membership and assessor assignment.
+- Integration tests cover registration, role escalation attempts, session lifecycle, trusted origin, and course-scope permissions.
+- **Pending:** CI run for the new authentication code and tests; local Windows run; email verification and password recovery are not implemented.
 
 ## Our recurring conversation checkpoint
 

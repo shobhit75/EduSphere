@@ -56,13 +56,13 @@ jobs:
       - name: Commit generated package lock on main
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         run: |
-          if git ls-files --error-unmatch package-lock.json >/dev/null 2>&1; then
-            echo 'package-lock.json is already committed.'
+          git add package-lock.json
+          if git diff --cached --quiet; then
+            echo 'package-lock.json is already in sync.'
           else
             git config user.name 'github-actions[bot]'
             git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-            git add package-lock.json
-            git commit -m 'chore: pin npm workspace dependencies'
+            git commit -m 'chore: sync npm workspace lockfile'
             git push origin HEAD:main
           fi
       - name: Validate Compose configuration
@@ -81,6 +81,8 @@ jobs:
         run: npm run build
       - name: TypeScript checks
         run: npm run typecheck
+      - name: Test Express authentication and authorization
+        run: npm run test:api
       - name: Set up Python
         uses: actions/setup-python@v5
         with:

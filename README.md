@@ -15,7 +15,7 @@ The browser is never the authority for enrollment, progress, grades, attempt lim
 
 ## Current checkpoint
 
-**Phase 0 — project foundation: established. Phase 1 — runnable application foundation: in progress.**
+**Foundation and database schema: CI verified. Authentication and authorization: in progress.**
 
 This repository was empty at project start. The project charter, delivery sequence, architecture boundaries, and initial service scaffold are being established before domain features.
 
@@ -23,6 +23,7 @@ This repository was empty at project start. The project charter, delivery sequen
 - [Architecture and data ownership](docs/ARCHITECTURE.md)
 - [PostgreSQL data model](docs/DATA-MODEL.md)
 - [Entity relationship diagram](docs/ERD.md)
+- [Authentication and authorization](docs/AUTHENTICATION.md)
 
 ## Technology baseline
 
@@ -39,7 +40,7 @@ This repository was empty at project start. The project charter, delivery sequen
 | API contract | OpenAPI/Swagger and Postman |
 | Hosting | Cloud VM or managed hosting, HTTPS, reverse proxy, backups and monitoring |
 
-The root `package-lock.json` pins the validated workspace dependency graph. The web scaffold starts on the maintained Next.js 16 line. Exact installed versions will be recorded in the npm lockfile once dependencies are installed. See the [official Next.js support policy](https://nextjs.org/support-policy).
+The root `package-lock.json` pins the validated workspace dependency graph. The web scaffold starts on the maintained Next.js 16 line. See the [official Next.js support policy](https://nextjs.org/support-policy).
 
 ## Local development
 
@@ -50,14 +51,16 @@ Prerequisites: Node.js 24 or a compatible supported Node.js release, npm, Python
 3. Run `npm ci` from the repository root (the committed lockfile pins the dependency graph).
 4. Apply the database schema with `npm run db:migrate`.
 5. Insert synthetic demo data with `npm run db:seed`.
-6. Run `npm run dev` to start the web app and Express API. The database package is built automatically first.
-7. In another terminal, create a Python virtual environment in `services/analytics`, install `requirements.txt`, then run `uvicorn app.main:app --reload --port 8000`.
+6. Run the API authentication integration suite with `npm run test:api`.
+7. Run `npm run dev` to start the web app and Express API. The database package is built automatically first.
+8. In another terminal, create a Python virtual environment in `services/analytics`, install `requirements.txt`, then run `uvicorn app.main:app --reload --port 8000`.
 
 Local URLs:
 - Web: http://localhost:3000
 - Express API liveness: http://localhost:4000/api/v1/health/live
 - Express API readiness (includes PostgreSQL): http://localhost:4000/api/v1/health/ready
 - Express API health: http://localhost:4000/api/v1/health
+- Auth API: http://localhost:4000/api/v1/auth
 - FastAPI health: http://localhost:8000/healthz
 - PostgreSQL: localhost:5432
 - Redis: localhost:6379

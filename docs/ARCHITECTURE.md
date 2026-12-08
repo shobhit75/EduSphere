@@ -32,7 +32,9 @@ The browser presents data and collects input. Express owns business transactions
 - Calls versioned Express REST APIs; does not connect directly to PostgreSQL or Redis.
 
 ### Express business API
-- Authentication/session and authorization boundary.
+- Authentication/session and authorization boundary: scrypt password hashes, opaque HttpOnly session cookies, hashed session tokens in PostgreSQL, expiry, rotation, and revocation.
+- Public registration creates learner accounts only; privileged roles require a trusted operator assignment.
+- Course manager and assessor checks combine global roles with course ownership or explicit course membership.
 - Course hierarchy, ownership, publishing, enrollment, lesson access, progress, attempts, submissions, grading workflow, feedback, certificates, notifications, and audit events.
 - Owns database transactions and state transitions.
 - Validates all incoming data and enforces request idempotency where operations can be retried.
@@ -71,7 +73,7 @@ Expected application roles are learner, instructor, course author, assessor, and
 - A learner cannot update grades, attempt counters, progress completion, or certificate status through browser state or direct API manipulation.
 - Certificate issuance is a server-side decision based on persisted completion and grading requirements.
 
-The exact permission matrix will be added with the authorization milestone and tested using allowed and denied cases.
+Route middleware and resource-check helpers are implemented for role, course-manager, and course-assessor decisions. The full permission matrix and its negative test cases are part of Assessment 04. Email verification and password recovery are not implemented yet.
 
 ## API conventions
 
