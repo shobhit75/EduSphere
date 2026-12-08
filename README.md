@@ -15,7 +15,7 @@ The browser is never the authority for enrollment, progress, grades, attempt lim
 
 ## Current checkpoint
 
-**Foundation, database schema, authentication, course authoring, learner enrollment, protected lesson access, and persisted progress: implementation added; the first learner integration run exposed an enrollment timestamp mapping mismatch that has been corrected and is being re-tested. Windows browser walkthrough remains pending.**
+**Foundation, database schema, authentication, course authoring, learner enrollment, protected lesson access, and persisted progress: CI verified in GitHub Actions run #19 (16/16 API tests). Windows local browser walkthrough and remaining role/assessment journeys remain pending.**
 
 This repository was empty at project start. The project charter, delivery sequence, architecture boundaries, and initial service scaffold are being established before domain features.
 

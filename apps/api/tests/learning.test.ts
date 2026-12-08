@@ -184,11 +184,33 @@ describe('learner enrollment, lesson access, and progress', () => {
     expect(cannotEnrollWithBadOrigin.body.error.code).toBe('UNTRUSTED_ORIGIN');
   });
 
-  it('rejects anonymous users and prevents cross-version lesson access', async () => {
+  it('rejects anonymous enrollment and prevents access to another course lesson', async () => {
     const instructor = await createSignedInUser('instructor');
-    const { course } = await createPublishedCourse(instructor.cookie);
+    const learner = await createSignedInUser('learner');
+    const enrolledCourse = await createPublishedCourse(instructor.cookie);
+    const enrollResponse = await request(app)
+      .post('/api/v1/learning/courses/' + enrolledCourse.course.id + '/enroll')
+      .set('Origin', webOrigin)
+      .set('Cookie', learner.cookie)
+      .send({})
+      .expect(201);
+    const enrollmentId = enrollResponse.body.data.enrollment.id;
+    createdEnrollmentIds.push(enrollmentId);
+
+    const otherCourse = await createPublishedCourse(instructor.cookie);
     await request(app)
-      .post('/api/v1/learning/courses/' + course.id + '/enroll')
+      .get('/api/v1/learning/enrollments/' + enrollmentId + '/lessons/' + otherCourse.secondLesson.id)
+      .set('Cookie', learner.cookie)
+      .expect(404);
+    await request(app)
+      .patch('/api/v1/learning/enrollments/' + enrollmentId + '/lessons/' + otherCourse.secondLesson.id + '/progress')
+      .set('Origin', webOrigin)
+      .set('Cookie', learner.cookie)
+      .send({ status: 'completed', lastPositionSeconds: 0 })
+      .expect(404);
+
+    await request(app)
+      .post('/api/v1/learning/courses/' + otherCourse.course.id + '/enroll')
       .set('Origin', webOrigin)
       .send({})
       .expect(401);

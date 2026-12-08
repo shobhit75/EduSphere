@@ -37,7 +37,7 @@ POST and PATCH require the configured WEB_ORIGIN. Cross-user enrollment lookups 
 
 apps/api/tests/learning.test.ts creates synthetic users, a published two-lesson course, and a prerequisite. It covers enrollment idempotency, cross-user privacy, outline/content separation, prerequisite blocking, saved position, monotonic completion, overall course completion, untrusted origins, and anonymous access.
 
-The first workflow run after adding this API reported a database error because the typed schema mapped enrollments.enrolledAt to a physical created_at column while the SQL migration defines enrolled_at. The typed schema mapping has been corrected; the follow-up CI run is the acceptance gate. No local Windows browser walkthrough is claimed.
+GitHub Actions run #19 passed the full workflow after correcting the typed-schema mapping from physical created_at to the migration's enrolled_at column. All 16 API integration tests passed across authentication, course authoring, and learner learning suites. Production builds, TypeScript, migrations, repeatable seed, FastAPI tests, and Express/PostgreSQL readiness also passed. No local Windows browser walkthrough is claimed.
 
 ## Known limits
 
