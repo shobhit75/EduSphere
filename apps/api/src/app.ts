@@ -6,6 +6,7 @@ import { sql } from 'drizzle-orm';
 import { db } from '@edusphere/database/client';
 import { authRouter } from './auth/router.js';
 import { coursesRouter } from './courses/router.js';
+import { learningRouter } from './learning/router.js';
 
 const require = createRequire(import.meta.url);
 const pinoHttp = require('pino-http') as () => express.RequestHandler;
@@ -41,6 +42,7 @@ app.get('/api/v1/health', async (_request, response) => {
 
 app.use('/api/v1/auth', authRouter);
 app.use('/api/v1/courses', coursesRouter);
+app.use('/api/v1/learning', learningRouter);
 
 app.use((_request, response) => {
   response.status(404).json({ error: { code: 'NOT_FOUND', message: 'The requested API resource was not found.' } });
