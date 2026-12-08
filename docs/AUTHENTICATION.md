@@ -34,7 +34,7 @@ The Express API provides a database-backed session flow:
 
 ## Verification evidence
 
-GitHub Actions run #11 passed the production builds, TypeScript checks, and all 9 authentication/authorization integration tests against a real PostgreSQL service. The suite covers learner-only registration, duplicate email conflicts, trusted-origin enforcement, session lookup, normalized login, generic credential failure, refresh rotation, logout revocation, and course ownership/assessor membership checks.
+GitHub Actions run #12 passed the production builds (including the learner sign-in/registration/workspace pages), TypeScript checks, and all 9 authentication/authorization integration tests against a real PostgreSQL service. The suite covers learner-only registration, duplicate email conflicts, trusted-origin enforcement, session lookup, normalized login, generic credential failure, refresh rotation, logout revocation, and course ownership/assessor membership checks.
 
 ## Local API test
 
@@ -42,7 +42,7 @@ After PostgreSQL is running and the initial migration has been applied:
 
     npm run test:api
 
-The integration suite uses the configured DATABASE_URL, inserts synthetic users/courses, and removes those test fixtures after the run.
+The integration suite uses the configured DATABASE_URL, inserts synthetic users/courses, and removes those test fixtures after the run. The UI has been compiled in CI; browser interaction and cookie behaviour should still be walked through locally at the configured web/API origins.
 
 ## Deliberate limitations before production
 
