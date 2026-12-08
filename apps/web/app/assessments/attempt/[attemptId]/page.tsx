@@ -71,7 +71,12 @@ export default function AssessmentAttemptPage() {
         'attempts/' + encodeURIComponent(attemptId) + '/submit',
         { method: 'POST', body: JSON.stringify(payload) },
       );
-      setPage((current) => current ? { ...current, attempt: submitted.attempt } : current);
+      setPage((current) => current ? {
+        ...current,
+        // Submit responses contain persisted attempt columns only. Keep the title,
+        // assessment kind, pass mark, and time-limit metadata loaded for the attempt.
+        attempt: { ...current.attempt, ...submitted.attempt },
+      } : current);
       await loadResult();
       setNotice(page.attempt.kind === 'quiz' ? 'Your quiz has been automatically graded.' : 'Your assignment has been submitted for assessor review.');
     } catch (reason) {
