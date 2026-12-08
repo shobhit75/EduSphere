@@ -17,7 +17,6 @@
   },
   "scripts": {
     "build": "tsc",
-    "generate": "drizzle-kit generate",
     "migrate": "tsx src/migrate.ts",
     "seed": "tsx src/run-seed.ts",
     "typecheck": "tsc --noEmit"
@@ -30,7 +29,6 @@
   "devDependencies": {
     "@types/node": "^24.0.0",
     "@types/pg": "^8.15.5",
-    "drizzle-kit": "0.31.11",
     "tsx": "^4.21.0",
     "typescript": "^5.9.3"
   }
