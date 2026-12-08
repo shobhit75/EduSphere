@@ -111,6 +111,50 @@ describe('authentication and authorization', () => {
     expect(cookiePair(response)).not.toBe(registrationCookie);
   });
 
+  it.skipIf(!process.env.EDUSPHERE_DEMO_PASSWORD)('authenticates each provisioned demo role and loads its role-scoped workspace data', async () => {
+    const accounts = [
+      { email: 'instructor@edusphere.local', role: 'instructor' },
+      { email: 'learner@edusphere.local', role: 'learner' },
+      { email: 'assessor@edusphere.local', role: 'assessor' },
+    ] as const;
+
+    for (const account of accounts) {
+      const login = await request(app)
+        .post('/api/v1/auth/login')
+        .set('Origin', webOrigin)
+        .send({ email: account.email, password: process.env.EDUSPHERE_DEMO_PASSWORD })
+        .expect(200);
+
+      expect(login.body.data.user.roles).toContain(account.role);
+      const cookie = cookiePair(login);
+      const session = await request(app)
+        .get('/api/v1/auth/me')
+        .set('Cookie', cookie)
+        .expect(200);
+      expect(session.body.data.user.id).toBe(login.body.data.user.id);
+
+      if (account.role === 'instructor') {
+        const courses = await request(app)
+          .get('/api/v1/courses/mine')
+          .set('Cookie', cookie)
+          .expect(200);
+        expect(courses.body.data.courses.length).toBeGreaterThan(0);
+      } else if (account.role === 'learner') {
+        const enrollments = await request(app)
+          .get('/api/v1/learning/enrollments')
+          .set('Cookie', cookie)
+          .expect(200);
+        expect(enrollments.body.data.enrollments.length).toBeGreaterThan(0);
+      } else {
+        const assigned = await request(app)
+          .get('/api/v1/assessments/assessor/courses')
+          .set('Cookie', cookie)
+          .expect(200);
+        expect(assigned.body.data.courses.length).toBeGreaterThan(0);
+      }
+    }
+  });
+
   it('rejects an incorrect password with a generic credential error', async () => {
     const response = await request(app)
       .post('/api/v1/auth/login')

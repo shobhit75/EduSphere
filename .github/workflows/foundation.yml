@@ -42,6 +42,7 @@ jobs:
       REDIS_URL: redis://localhost:6379
       API_PORT: 4000
       WEB_ORIGIN: http://localhost:3000
+      EDUSPHERE_DEMO_PASSWORD: ci-local-demo-password-only-2026
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -77,6 +78,8 @@ jobs:
           npm run db:seed
       - name: Verify seed rows
         run: node scripts/verify-seed.mjs
+      - name: Provision local demo roles for workflow verification
+        run: npm run demo:accounts
       - name: Build all workspaces
         run: npm run build
       - name: TypeScript checks
