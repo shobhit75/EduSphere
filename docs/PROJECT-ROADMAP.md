@@ -40,7 +40,7 @@ All 15 assessments are mandatory. These statuses are conservative. Code in GitHu
 | 01 | Learner and author frontend | In progress — registration, login, and session-aware workspace UI build in CI; browser walkthrough, catalog, course authoring, and other role screens remain |
 | 02 | LMS backend APIs | Not started |
 | 03 | Learning data model | CI verified (schema, migration, seed repeatability, builds); Windows local verification pending |
-| 04 | Learning authorization | CI verified — session API, learner-only registration, token rotation/revocation, trusted-origin checks, and course-scope role tests passed in run #12; Windows local verification pending |
+| 04 | Learning authorization | In progress — authentication/session and course manager/assessor membership foundation passed in CI run #13; enrollment eligibility, assessment attempt limits, and certificate authorization remain |
 | 05 | Python grading and content utilities | Not started |
 | 06 | FastAPI learning analytics | Not started |
 | 07 | Progress and assessment engine | Not started |
@@ -106,9 +106,9 @@ For every milestone, record:
 - Authentication routes: POST /register, POST /login, GET /me, POST /refresh, and POST /logout.
 - Web pages: `/login`, `/register`, and `/workspace` now use these routes and the HttpOnly session cookie. CI confirms the page and component code compiles; real browser interaction still needs manual verification.
 - Password hashing: Node scrypt; session cookie: HttpOnly, SHA-256 token hash stored in PostgreSQL, seven-day expiry, rotation, and revocation.
-- Public registration grants only the learner role. Resource helpers enforce course ownership/membership and assessor assignment.
+- Public registration grants only the learner role. Resource helpers enforce course ownership/membership and assessor assignment. Enrollment access, attempt eligibility, and certificate issuance guards are not wired yet.
 - Integration tests cover registration, role escalation attempts, session lifecycle, trusted origin, and course-scope permissions.
-- **Verified in GitHub Actions run #12:** API/UI production builds, TypeScript checks, all 9 authentication/authorization integration tests, FastAPI test, and Express/PostgreSQL readiness. **Pending:** Windows local run, browser walkthrough, email verification, password recovery, and a privileged-role administration workflow.
+- **Verified in GitHub Actions run #13:** API/UI production builds, TypeScript checks, all 9 authentication foundation integration tests, FastAPI test, and Express/PostgreSQL readiness. **Still required for full Assessment 04:** learner enrollment authorization, assessment eligibility/attempt-limit authorization, and certificate issuance authorization. Also pending: Windows local run, browser walkthrough, email verification, password recovery, and a privileged-role administration workflow.
 
 ## Our recurring conversation checkpoint
 

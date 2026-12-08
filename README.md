@@ -15,7 +15,7 @@ The browser is never the authority for enrollment, progress, grades, attempt lim
 
 ## Current checkpoint
 
-**Foundation, database schema, authentication/authorization, and learner account-screen build: CI verified. Browser walkthrough and LMS course features: pending.**
+**Foundation, database schema, authentication foundation, and learner account-screen build: CI verified. Full Assessment 04 authorization, browser walkthrough, and LMS course features: pending.**
 
 This repository was empty at project start. The project charter, delivery sequence, architecture boundaries, and initial service scaffold are being established before domain features.
 

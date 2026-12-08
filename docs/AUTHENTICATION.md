@@ -50,4 +50,5 @@ The integration suite uses the configured DATABASE_URL, inserts synthetic users/
 - Password reset and account recovery are not implemented.
 - The rate limiter is process-local. A multi-instance production deployment must use a shared Redis-backed limiter.
 - Privileged role assignment is operator-controlled but does not yet have a dedicated admin UI/API.
+- Enrollment authorization, assessment eligibility/attempt-limit authorization, and certificate issuance authorization are not wired yet; these remain part of completing Orion Assessment 04.
 - A production release still needs security review, origin/cookie validation against the deployed domain, monitoring, and operational recovery procedures.
