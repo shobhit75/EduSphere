@@ -42,7 +42,14 @@ export function AuthForm({ mode }: AuthFormProps) {
         throw new Error('The server did not return an account.');
       }
 
-      router.replace('/workspace');
+      const requestedPath = new URLSearchParams(window.location.search).get('next');
+      const safeNextPath = requestedPath &&
+        requestedPath.startsWith('/') &&
+        !requestedPath.startsWith('//') &&
+        !requestedPath.includes('\\')
+        ? requestedPath
+        : '/workspace';
+      router.replace(isRegistration ? '/workspace' : safeNextPath);
       router.refresh();
     } catch (requestError) {
       setError(

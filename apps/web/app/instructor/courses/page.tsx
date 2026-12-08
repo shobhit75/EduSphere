@@ -48,7 +48,9 @@ export default function InstructorCoursesPage() {
           if (active) setError(reason instanceof Error ? reason.message : 'Could not load your courses.');
         }
       })
-      .catch(() => { if (active) router.replace('/login'); })
+      .catch(() => {
+        if (active) router.replace('/login?next=' + encodeURIComponent('/instructor/courses'));
+      })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [router]);

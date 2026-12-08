@@ -32,7 +32,7 @@ export default function AssessorDashboardPage() {
           if (active) setError(reason instanceof Error ? reason.message : 'Could not load assigned courses.');
         }
       }).catch(() => {
-        if (active) router.replace('/login');
+        if (active) router.replace('/login?next=' + encodeURIComponent('/assessor'));
       }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [router]);

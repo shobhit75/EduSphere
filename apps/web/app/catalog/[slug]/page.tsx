@@ -47,9 +47,9 @@ export default function PublishedCoursePage() {
       <header className="workspace-header"><Link className="brand" href="/"><span className="brand-mark">E</span><span>EduSphere</span></Link><Link className="quiet-link" href="/catalog">Browse courses</Link></header>
       <section className="catalog-detail-heading"><p className="eyebrow">Published course · Version {detail.course.versionNumber}</p><h1>{detail.course.title}</h1><p>{detail.course.description || 'Explore the course topics and lessons below.'}</p><div className="catalog-detail-meta"><span>Instructor: {detail.course.instructorName}</span><span>{detail.topics.length} topics</span><span>{lessonCount} lessons</span></div><div className="catalog-enroll-actions">
         <button className="auth-submit" type="button" onClick={enroll} disabled={enrolling}>{enrolling ? 'Enrolling…' : 'Enroll and start learning ↗'}</button>
-        <Link className="quiet-link" href="/login">Already have an account? Sign in</Link>
+        <Link className="quiet-link" href={'/login?next=' + encodeURIComponent('/catalog/' + params.slug)}>Already have an account? Sign in</Link>
       </div>
-      {enrollError && <p className="studio-message studio-error" role="alert">{enrollError} <Link href="/login">Sign in</Link></p>}</section>
+      {enrollError && <p className="studio-message studio-error" role="alert">{enrollError} <Link href={'/login?next=' + encodeURIComponent('/catalog/' + params.slug)}>Sign in</Link></p>}</section>
       <section className="catalog-detail-content"><p className="eyebrow">Course outline</p><h2>What you will learn</h2>
         {detail.topics.map((topic) => <article className="catalog-topic" key={topic.id}><div className="catalog-topic-heading"><div><span>TOPIC {String(topic.position).padStart(2, '0')}</span><h3>{topic.title}</h3></div><span>{topic.lessons.length} lessons</span></div>{topic.description && <p>{topic.description}</p>}{topic.lessons.map((lesson) => <div className="catalog-lesson" key={lesson.id}><div><strong>{lesson.title}</strong>{lesson.summary && <p>{lesson.summary}</p>}</div><span>{lesson.estimatedMinutes ? lesson.estimatedMinutes + ' min' : lesson.contentType}</span></div>)}</article>)}
       </section>

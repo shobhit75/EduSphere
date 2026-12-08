@@ -63,22 +63,28 @@ export default function CourseAssessmentsPage() {
 
   useEffect(() => {
     let active = true;
-    Promise.all([
-      authRequest<{ user: AuthUser }>('me'),
-      courseRequest<CourseStudio>(courseId + '/studio'),
-      assessmentRequest<{ assessments: AssessmentSummary[] }>('courses/' + encodeURIComponent(courseId)),
-    ]).then(([session, course, assessmentList]) => {
-      if (!active) return;
-      if (!session.user.roles.some((role) => ['instructor', 'course_author', 'administrator'].includes(role))) {
-        router.replace('/workspace');
-        return;
-      }
-      setUser(session.user);
-      setStudio(course);
-      setAssessments(assessmentList.assessments);
-    }).catch((reason: unknown) => {
-      if (active) setError(reason instanceof Error ? reason.message : 'Could not load this course.');
-    }).finally(() => { if (active) setLoading(false); });
+    authRequest<{ user: AuthUser }>('me')
+      .then(async (session) => {
+        if (!active) return;
+        if (!session.user.roles.some((role) => ['instructor', 'course_author', 'administrator'].includes(role))) {
+          router.replace('/workspace');
+          return;
+        }
+        setUser(session.user);
+        try {
+          const [course, assessmentList] = await Promise.all([
+            courseRequest<CourseStudio>(courseId + '/studio'),
+            assessmentRequest<{ assessments: AssessmentSummary[] }>('courses/' + encodeURIComponent(courseId)),
+          ]);
+          if (!active) return;
+          setStudio(course);
+          setAssessments(assessmentList.assessments);
+        } catch (reason) {
+          if (active) setError(reason instanceof Error ? reason.message : 'Could not load this course.');
+        }
+      }).catch(() => {
+        if (active) router.replace('/login?next=' + encodeURIComponent('/instructor/courses/' + courseId + '/assessments'));
+      }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [courseId, router]);
 

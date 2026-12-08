@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { learningRequest, type LearningEnrollment } from '@/lib/learning-api';
 
 export default function MyLearningPage() {
@@ -13,10 +14,18 @@ export default function MyLearningPage() {
     let active = true;
     learningRequest<{ enrollments: LearningEnrollment[] }>('enrollments')
       .then((result) => { if (active) setEnrollments(result.enrollments); })
-      .catch((reason: unknown) => { if (active) setError(reason instanceof Error ? reason.message : 'Could not load your courses.'); })
+      .catch((reason: unknown) => {
+        if (!active) return;
+        const message = reason instanceof Error ? reason.message : 'Could not load your courses.';
+        if (/sign in is required|session is invalid|session has expired/i.test(message)) {
+          router.replace('/login?next=' + encodeURIComponent('/workspace/learning'));
+          return;
+        }
+        setError(message);
+      })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, []);
+  }, [router]);
 
   const completedCourses = enrollments.filter((item) => item.status === 'completed').length;
   const completedLessons = enrollments.reduce((sum, item) => sum + item.progress.completedLessons, 0);

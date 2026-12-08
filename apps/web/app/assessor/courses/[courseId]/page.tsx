@@ -59,7 +59,7 @@ export default function AssessorCourseQueuePage() {
           if (active) setError(reason instanceof Error ? reason.message : 'Could not load this grading queue.');
         }
       }).catch(() => {
-        if (active) router.replace('/login');
+        if (active) router.replace('/login?next=' + encodeURIComponent('/assessor/courses/' + courseId));
       }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [courseId, router]);
