@@ -287,13 +287,14 @@ router.post('/:courseId/publish', requireAuthenticatedUser, requireCourseManager
     });
 
     if ('error' in result) {
-      const messages: Record<typeof result.error, { status: number; message: string }> = {
+      const messages: Record<Exclude<typeof result.error, undefined>, { status: number; message: string }> = {
         NO_EDITABLE_DRAFT: { status: 409, message: 'This course has no editable draft version.' },
         TOPICS_REQUIRED: { status: 400, message: 'Add at least one topic before publishing.' },
         LESSONS_REQUIRED: { status: 400, message: 'Add at least one lesson before publishing.' },
         LESSON_CONTENT_REQUIRED: { status: 400, message: 'Every lesson must contain valid content before publishing.' },
       };
-      response.status(messages[result.error].status).json({ error: { code: result.error, message: messages[result.error].message } });
+      const errorCode = result.error as Exclude<typeof result.error, undefined>;
+      response.status(messages[errorCode].status).json({ error: { code: errorCode, message: messages[errorCode].message } });
       return;
     }
     response.status(200).json({ data: result });
