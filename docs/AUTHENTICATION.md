@@ -34,7 +34,7 @@ The Express API provides a database-backed session flow:
 
 ## Verification evidence
 
-GitHub Actions run #40 passed the production builds, TypeScript checks, API integration suites, FastAPI tests, migration/seed verification, and PostgreSQL readiness against CI services. The authentication suite covers learner-only registration, duplicate email conflicts, trusted-origin enforcement, session lookup, normalized login, generic credential failure, refresh rotation, logout revocation, and course ownership/assessor membership checks.
+GitHub Actions run #42 passed the production builds, TypeScript checks, 23 API integration tests (including provisioned demo-role login and workspace access), FastAPI tests, migration/seed verification, and PostgreSQL readiness against CI services. The authentication suite covers learner-only registration, duplicate email conflicts, trusted-origin enforcement, session lookup, normalized login, generic credential failure, refresh rotation, logout revocation, and course ownership/assessor membership checks.
 
 ## Local demo accounts
 
