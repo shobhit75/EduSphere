@@ -33,15 +33,20 @@ export default function InstructorCoursesPage() {
 
   useEffect(() => {
     let active = true;
-    Promise.all([authRequest<{ user: AuthUser }>('me'), courseRequest<{ courses: CourseSummary[] }>('mine')])
-      .then(([session, result]) => {
+    authRequest<{ user: AuthUser }>('me')
+      .then(async (session) => {
         if (!active) return;
         if (!session.user.roles.some((role) => ['instructor', 'course_author', 'administrator'].includes(role))) {
           router.replace('/workspace');
           return;
         }
         setUser(session.user);
-        setCourses(result.courses);
+        try {
+          const result = await courseRequest<{ courses: CourseSummary[] }>('mine');
+          if (active) setCourses(result.courses);
+        } catch (reason) {
+          if (active) setError(reason instanceof Error ? reason.message : 'Could not load your courses.');
+        }
       })
       .catch(() => { if (active) router.replace('/login'); })
       .finally(() => { if (active) setLoading(false); });
