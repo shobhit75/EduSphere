@@ -127,8 +127,8 @@ test('homepage links lead through course creation, enrollment, learning, grading
 
     // The first enrollment attempt proves the app gives the intended sign-in return path.
     await learner.getByRole('button', { name: /Enroll and start learning/ }).click();
-    const enrollmentAlert = learner.getByRole('alert');
-    await expect(enrollmentAlert).toContainText(/Sign in is required/i);
+    const enrollmentAlert = learner.locator('p[role="alert"]').filter({ hasText: /Sign in is required/i });
+    await expect(enrollmentAlert).toBeVisible();
     await enrollmentAlert.getByRole('link', { name: 'Sign in' }).click();
     await expect(learner).toHaveURL(/\/login\?next=/);
     await signIn(learner, 'learner@edusphere.local');
