@@ -93,8 +93,6 @@ For every milestone, record:
 - Automated workflow: `.github/workflows/foundation.yml` runs on pushes and pull requests to `main`.
 - CI starts PostgreSQL 17 and Redis 7, creates the npm lockfile, installs with `npm ci`, applies migrations twice, seeds twice, checks fixture counts, builds/typechecks workspaces, tests FastAPI, and checks Express PostgreSQL readiness.
 - On a push to `main`, CI commits the generated `package-lock.json` once if it is absent; pull-request runs never write to the repository.
-- Workflow status is **pending first run**; do not mark these checks as passed until GitHub Actions reports success.
-
 ## Current database-model checkpoint
 
 - Drizzle typed schema: `packages/database/src/schema.ts`.
@@ -103,7 +101,7 @@ For every milestone, record:
 - Synthetic starter fixtures: `npm run db:seed`.
 - Data dictionary and integrity decisions: [DATA-MODEL.md](DATA-MODEL.md).
 - Relationship diagram: [ERD.md](ERD.md).
-- **Verified in GitHub Actions run #5:** npm lockfile resolution/install, Docker Compose validation, migration + rerun, seed + rerun and row assertions, production builds, TypeScript checks, FastAPI health test, and Express PostgreSQL readiness. Windows local execution remains unverified.
+- **Verified in GitHub Actions run #6:** npm lockfile resolution/install and commit, Docker Compose validation, migration + rerun, seed + rerun and row assertions, production builds, TypeScript checks, FastAPI health test, and Express PostgreSQL readiness. Windows local execution remains unverified.
 
 ## Our recurring conversation checkpoint
 
