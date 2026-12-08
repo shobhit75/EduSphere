@@ -264,3 +264,69 @@ h2 { margin: 0; font-size: clamp(27px, 3vw, 38px); letter-spacing: -0.045em; lin
   .catalog-grid { grid-template-columns: 1fr; }
   .catalog-detail-meta { gap: 9px 15px; }
 }
+
+
+/* Learner enrollment, course room, and persisted progress */
+.catalog-enroll-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-top: 24px; }
+.catalog-enroll-actions .auth-submit { width: auto; min-width: 220px; margin: 0; }
+.learning-shell { padding-bottom: 90px; }
+.learning-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 13px; margin: 12px 0 24px; }
+.learning-stats > div { display: flex; flex-direction: column; gap: 9px; padding: 19px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+.learning-stats span, .learning-card-top { color: var(--muted); font-size: 9px; font-weight: 800; letter-spacing: .09em; }
+.learning-stats strong { font-size: 28px; letter-spacing: -.04em; }
+.learning-course-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 15px; }
+.learning-course-card { display: flex; flex-direction: column; padding: 22px; background: var(--surface); border: 1px solid var(--line); border-radius: 11px; }
+.learning-card-top { display: flex; justify-content: space-between; gap: 12px; }
+.learning-card-top .learning-complete { color: var(--green); }
+.learning-course-card h2 { margin: 23px 0 8px; font-size: 22px; }
+.learning-course-card > p { min-height: 38px; margin: 0; color: var(--muted); font-size: 11px; line-height: 1.65; }
+.learning-progress-track { overflow: hidden; height: 8px; margin-top: 22px; background: #e8eee8; border-radius: 999px; }
+.learning-progress-track span { display: block; height: 100%; background: var(--green); border-radius: inherit; transition: width 180ms ease; }
+.learning-progress-label { display: flex; justify-content: space-between; gap: 12px; margin: 9px 0 20px; color: var(--muted); font-size: 10px; }
+.learning-progress-label strong { color: var(--green-dark); }
+.learning-course-card .primary-link { align-self: flex-start; margin-top: auto; }
+.learning-room-heading { padding: 54px 0 35px; border-bottom: 1px solid var(--line); }
+.learning-room-heading h1 { max-width: 850px; font-size: clamp(34px, 5vw, 54px); line-height: 1.05; }
+.learning-room-heading > p:not(.eyebrow) { max-width: 690px; margin-top: 13px; color: var(--muted); font-size: 13px; line-height: 1.7; }
+.learning-room-progress { display: grid; grid-template-columns: minmax(120px, 260px) auto auto; align-items: center; gap: 13px; max-width: 650px; margin-top: 24px; color: var(--muted); font-size: 10px; }
+.learning-room-progress .learning-progress-track { width: 100%; margin: 0; }
+.learning-room-progress strong { color: var(--green-dark); }
+.learning-room-layout { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 18px; align-items: start; padding-top: 24px; }
+.learning-outline, .learning-lesson-panel { background: var(--surface); border: 1px solid var(--line); border-radius: 11px; }
+.learning-outline { padding: 19px; }
+.learning-outline > .eyebrow { margin-bottom: 15px; }
+.learning-outline-topic + .learning-outline-topic { margin-top: 20px; padding-top: 17px; border-top: 1px solid var(--line); }
+.learning-outline-topic h2 { margin-bottom: 9px; font-size: 13px; }
+.learning-outline-lesson { display: flex; width: 100%; align-items: center; gap: 10px; padding: 10px 8px; text-align: left; border: 1px solid transparent; border-radius: 8px; color: var(--ink); background: transparent; cursor: pointer; }
+.learning-outline-lesson:hover, .learning-outline-lesson.is-selected { background: var(--soft); border-color: #d6e2d6; }
+.learning-lesson-state { display: grid; place-items: center; flex: 0 0 auto; width: 27px; height: 27px; color: var(--green); background: #edf3ed; border-radius: 7px; font-size: 10px; font-weight: 800; }
+.learning-outline-lesson > span:last-child { display: flex; min-width: 0; flex-direction: column; gap: 4px; }
+.learning-outline-lesson strong { overflow-wrap: anywhere; font-size: 10px; }
+.learning-outline-lesson small { color: var(--muted); font-size: 9px; text-transform: capitalize; }
+.learning-lesson-panel { min-height: 500px; padding: clamp(20px, 4vw, 36px); }
+.learning-lesson-panel h2 { margin: 8px 0 13px; font-size: clamp(25px, 3vw, 36px); letter-spacing: -.04em; }
+.learning-lesson-summary { color: var(--muted); font-size: 12px; line-height: 1.7; }
+.learning-lesson-body { white-space: pre-wrap; margin: 25px 0; padding: 23px; color: #28382d; background: #f8faf7; border: 1px solid var(--line); border-radius: 9px; font-size: 13px; line-height: 1.9; }
+.learning-external-content { margin: 27px 0; padding: 20px; border: 1px solid var(--line); border-radius: 9px; }
+.learning-external-content p { margin: 0 0 16px; color: var(--muted); font-size: 12px; }
+.learning-lesson-footer { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 32px; padding-top: 19px; border-top: 1px solid var(--line); }
+.learning-lesson-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 9px; }
+.learning-lesson-actions .auth-submit { width: auto; min-height: 39px; margin: 0; font-size: 10px; }
+.learning-lesson-actions .quiet-button { min-height: 39px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 7px; color: var(--green-dark); font-size: 10px; font-weight: 700; }
+@media (max-width: 760px) {
+  .learning-room-layout { grid-template-columns: 1fr; }
+  .learning-outline { order: 1; }
+  .learning-lesson-panel { order: 2; min-height: 360px; }
+  .learning-course-grid { grid-template-columns: 1fr; }
+  .learning-room-progress { grid-template-columns: 1fr auto; }
+  .learning-room-progress > span { grid-column: 1 / -1; }
+}
+@media (max-width: 560px) {
+  .learning-stats { grid-template-columns: 1fr; }
+  .learning-stats > div { flex-direction: row; align-items: center; justify-content: space-between; }
+  .learning-lesson-footer { align-items: stretch; flex-direction: column; }
+  .learning-lesson-actions { justify-content: stretch; flex-direction: column; }
+  .learning-lesson-actions .auth-submit, .learning-lesson-actions .quiet-button { width: 100%; }
+  .catalog-enroll-actions { align-items: stretch; flex-direction: column; }
+  .catalog-enroll-actions .auth-submit { width: 100%; }
+}

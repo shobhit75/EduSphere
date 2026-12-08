@@ -93,7 +93,7 @@ For every milestone, record:
 - Automated workflow: `.github/workflows/foundation.yml` runs on pushes and pull requests to `main`.
 - CI starts PostgreSQL 17 and Redis 7, syncs the npm lockfile, installs with `npm ci`, applies migrations twice, seeds twice, checks fixture counts, builds/typechecks workspaces, runs the Express authentication/authorization integration suite, tests FastAPI, and checks Express PostgreSQL readiness.
 - On a push to `main`, CI commits any lockfile changes; pull-request runs never write to the repository.
-- **Verified in GitHub Actions run #16:** dependency installation, Compose validation, migrations and rerun, seed and rerun, fixture integrity, all workspace production builds (including course studio/catalog routes), TypeScript checks, Express auth and course integration tests, FastAPI pytest, and Express/PostgreSQL readiness. Windows local execution and browser walkthrough remain unverified.
+- **Last fully green baseline: GitHub Actions run #17.** The learner API commit built and passed TypeScript, but run #18 failed when the integration test revealed that Drizzle mapped enrollment timestamp to created_at while the migration column is enrolled_at. The typed schema has been corrected; the next run must pass all API tests, FastAPI, workspace builds, and PostgreSQL readiness before this slice is marked verified. Windows local execution and browser walkthrough remain unverified.
 
 ## Current course-delivery checkpoint
 

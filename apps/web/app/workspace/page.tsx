@@ -79,11 +79,10 @@ export default function WorkspacePage() {
       <section className="workspace-next">
         <div>
           <p className="eyebrow">Next up</p>
-          <h2>Your course dashboard is taking shape.</h2>
+          <h2>Pick up where you left off.</h2>
           <p>
-            Your account and session are real and stored by the backend. Course
-            catalog, enrollment, lesson progress, and instructor authoring are the
-            next modules being connected.
+            Your account and session are real and stored by the backend. The catalog, enrollment, lesson access, and saved progress now work together.
+            Open your learning dashboard to continue an enrolled course.
           </p>
         </div>
         <div className="workspace-progress">
@@ -94,7 +93,8 @@ export default function WorkspacePage() {
       </section>
 
       <div className="workspace-actions">
-        <Link className="primary-link" href="/catalog">Browse published courses <span aria-hidden="true">↗</span></Link>
+        {user.roles.includes('learner') && <Link className="primary-link" href="/workspace/learning">Open my learning dashboard <span aria-hidden="true">↗</span></Link>}
+        <Link className="quiet-button" href="/catalog">Browse published courses <span aria-hidden="true">↗</span></Link>
         {user.roles.some((role) => ['instructor', 'course_author', 'administrator'].includes(role)) && (
           <Link className="quiet-button" href="/instructor/courses">Open instructor course studio</Link>
         )}

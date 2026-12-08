@@ -15,7 +15,7 @@ The browser is never the authority for enrollment, progress, grades, attempt lim
 
 ## Current checkpoint
 
-**Foundation, database schema, authentication foundation, and course authoring/published-catalog vertical slice: CI verified. Windows browser walkthrough, enrollment and lesson access: pending.**
+**Foundation, database schema, authentication, course authoring, learner enrollment, protected lesson access, and persisted progress: implementation added; the first learner integration run exposed an enrollment timestamp mapping mismatch that has been corrected and is being re-tested. Windows browser walkthrough remains pending.**
 
 This repository was empty at project start. The project charter, delivery sequence, architecture boundaries, and initial service scaffold are being established before domain features.
 
@@ -25,6 +25,7 @@ This repository was empty at project start. The project charter, delivery sequen
 - [Entity relationship diagram](docs/ERD.md)
 - [Authentication and authorization](docs/AUTHENTICATION.md)
 - [Course authoring and publishing](docs/COURSE-AUTHORING.md)
+- [Learner enrollment, lesson access, and progress](docs/LEARNER-ENROLLMENT.md)
 
 ## Technology baseline
 
@@ -65,6 +66,8 @@ Local URLs:
 - Sign in: http://localhost:3000/login
 - Registration: http://localhost:3000/register
 - Learner workspace: http://localhost:3000/workspace
+- My learning dashboard: http://localhost:3000/workspace/learning
+- Enrolled course room: http://localhost:3000/learn/ENROLLMENT_ID
 - Instructor course studio: http://localhost:3000/instructor/courses (requires instructor/course-author/admin role)
 - Published course catalog: http://localhost:3000/catalog
 - FastAPI health: http://localhost:8000/healthz

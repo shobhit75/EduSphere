@@ -1,0 +1,164 @@
+'use client';
+
+import { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import { useParams } from 'next/navigation';
+import {
+  learningRequest,
+  type LearningCourseRoom,
+  type LearningLessonDetail,
+  type LearningProgressStatus,
+} from '@/lib/learning-api';
+
+export default function LearningCoursePage() {
+  const params = useParams<{ enrollmentId: string }>();
+  const enrollmentId = params.enrollmentId;
+  const [room, setRoom] = useState<LearningCourseRoom | null>(null);
+  const [selectedLessonId, setSelectedLessonId] = useState<string | null>(null);
+  const [lesson, setLesson] = useState<LearningLessonDetail | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [lessonLoading, setLessonLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    learningRequest<LearningCourseRoom>('enrollments/' + encodeURIComponent(enrollmentId) + '/lessons')
+      .then((result) => {
+        if (!active) return;
+        setRoom(result);
+        const firstLesson = result.topics.flatMap((topic) => topic.lessons)[0];
+        if (firstLesson) setSelectedLessonId(firstLesson.id);
+      })
+      .catch((reason: unknown) => { if (active) setError(reason instanceof Error ? reason.message : 'Could not open this course.'); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [enrollmentId]);
+
+  useEffect(() => {
+    if (!selectedLessonId) return;
+    let active = true;
+    setLessonLoading(true);
+    setMessage('');
+    learningRequest<LearningLessonDetail>(
+      'enrollments/' + encodeURIComponent(enrollmentId) + '/lessons/' + encodeURIComponent(selectedLessonId),
+    )
+      .then((result) => { if (active) setLesson(result); })
+      .catch((reason: unknown) => {
+        if (active) {
+          setLesson(null);
+          setError(reason instanceof Error ? reason.message : 'Could not load lesson content.');
+        }
+      })
+      .finally(() => { if (active) setLessonLoading(false); });
+    return () => { active = false; };
+  }, [enrollmentId, selectedLessonId]);
+
+  const lessons = useMemo(() => room?.topics.flatMap((topic) => topic.lessons) ?? [], [room]);
+  const completedCount = lessons.filter((item) => item.progress.status === 'completed').length;
+  const percentage = lessons.length ? Math.round(completedCount / lessons.length * 100) : 0;
+
+  async function saveProgress(status: LearningProgressStatus) {
+    if (!lesson || !selectedLessonId) return;
+    setSaving(true);
+    setError('');
+    setMessage('');
+    try {
+      const result = await learningRequest<{
+        progress: { status: LearningProgressStatus; lastPositionSeconds: number; startedAt: string | null; completedAt: string | null };
+        enrollment: { status: 'active' | 'completed'; completedAt: string | null };
+      }>(
+        'enrollments/' + encodeURIComponent(enrollmentId) + '/lessons/' + encodeURIComponent(selectedLessonId) + '/progress',
+        { method: 'PATCH', body: JSON.stringify({ status, lastPositionSeconds: lesson.progress.lastPositionSeconds }) },
+      );
+      setLesson({ ...lesson, progress: result.progress });
+      setRoom((current) => current ? {
+        ...current,
+        enrollment: { ...current.enrollment, status: result.enrollment.status, completedAt: result.enrollment.completedAt },
+        topics: current.topics.map((topic) => ({
+          ...topic,
+          lessons: topic.lessons.map((item) => item.id === selectedLessonId ? { ...item, progress: result.progress } : item),
+        })),
+      } : current);
+      setMessage(result.progress.status === 'completed' ? 'Lesson completed. Your progress is saved.' : 'Your learning progress is saved.');
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Could not save progress.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (loading) return <main className="catalog-shell"><p className="catalog-empty">Opening your course…</p></main>;
+  if (!room) return <main className="catalog-shell"><Link className="back-home" href="/workspace/learning">← My learning</Link><p className="studio-message studio-error">{error || 'This enrollment could not be found.'}</p></main>;
+
+  return (
+    <main className="catalog-shell learning-shell">
+      <header className="workspace-header">
+        <Link className="brand" href="/"><span className="brand-mark">E</span><span>EduSphere</span></Link>
+        <div className="studio-header-actions"><Link className="quiet-link" href="/workspace/learning">My learning</Link><Link className="quiet-link" href="/workspace">My workspace</Link></div>
+      </header>
+      <section className="learning-room-heading">
+        <p className="eyebrow">Course room · Version {room.course.versionNumber}</p>
+        <h1>{room.course.title}</h1>
+        <p>{room.course.description || 'Work through the lessons below. Your completion is saved to your enrollment.'}</p>
+        <div className="learning-room-progress">
+          <div className="learning-progress-track" role="progressbar" aria-label="Course completion" aria-valuenow={percentage} aria-valuemin={0} aria-valuemax={100}><span style={{ width: percentage + '%' }} /></div>
+          <strong>{percentage}% complete</strong>
+          <span>{completedCount} of {lessons.length} lessons completed</span>
+        </div>
+      </section>
+      {error && <p className="studio-message studio-error" role="alert">{error}</p>}
+      <div className="learning-room-layout">
+        <aside className="learning-outline">
+          <p className="eyebrow">Course outline</p>
+          {room.topics.map((topic) => (
+            <section key={topic.id} className="learning-outline-topic">
+              <h2>{topic.title}</h2>
+              {topic.lessons.map((item) => (
+                <button
+                  className={'learning-outline-lesson' + (selectedLessonId === item.id ? ' is-selected' : '')}
+                  key={item.id}
+                  onClick={() => { setSelectedLessonId(item.id); setLesson(null); setError(''); }}
+                  type="button"
+                >
+                  <span className="learning-lesson-state">{item.progress.status === 'completed' ? '✓' : item.progress.status === 'in_progress' ? '↗' : String(item.position).padStart(2, '0')}</span>
+                  <span><strong>{item.title}</strong><small>{item.estimatedMinutes ? item.estimatedMinutes + ' min' : item.contentType}</small></span>
+                </button>
+              ))}
+            </section>
+          ))}
+        </aside>
+        <article className="learning-lesson-panel">
+          {lessonLoading ? <p className="catalog-empty">Loading lesson content…</p> : !lesson ? (
+            <div className="studio-empty-state"><h2>Select a lesson</h2><p>Choose a lesson from the course outline.</p></div>
+          ) : (
+            <>
+              <p className="eyebrow">{lesson.lesson.contentType} lesson</p>
+              <h2>{lesson.lesson.title}</h2>
+              {lesson.lesson.summary && <p className="learning-lesson-summary">{lesson.lesson.summary}</p>}
+              {lesson.lesson.contentType === 'text' && lesson.lesson.body ? (
+                <div className="learning-lesson-body">{lesson.lesson.body}</div>
+              ) : lesson.lesson.contentUrl ? (
+                <div className="learning-external-content">
+                  <p>This lesson opens its linked learning resource.</p>
+                  <a className="primary-link" href={lesson.lesson.contentUrl} target="_blank" rel="noreferrer">Open lesson resource ↗</a>
+                </div>
+              ) : <p className="studio-message studio-error">This lesson does not have playable content yet.</p>}
+              <div className="learning-lesson-footer">
+                <span className="studio-status">{lesson.progress.status.replaceAll('_', ' ')}</span>
+                {lesson.progress.status !== 'completed' && (
+                  <div className="learning-lesson-actions">
+                    <button className="quiet-button" type="button" onClick={() => saveProgress('in_progress')} disabled={saving}>{saving ? 'Saving…' : 'Save as in progress'}</button>
+                    <button className="auth-submit" type="button" onClick={() => saveProgress('completed')} disabled={saving}>{saving ? 'Saving…' : 'Mark lesson complete'}</button>
+                  </div>
+                )}
+              </div>
+              {message && <p className="studio-message studio-success" role="status">{message}</p>}
+            </>
+          )}
+        </article>
+      </div>
+    </main>
+  );
+}

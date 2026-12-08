@@ -159,7 +159,7 @@ export const enrollments = pgTable('enrollments', {
   courseId: uuid('course_id').notNull(),
   courseVersionId: uuid('course_version_id').notNull(),
   status: enrollmentStatusEnum('status').notNull().default('active'),
-  enrolledAt: createdAt(),
+  enrolledAt: timestamp('enrolled_at', { withTimezone: true }).notNull().defaultNow(),
   completedAt: timestamp('completed_at', { withTimezone: true }),
   updatedAt: updatedAt(),
 }, (table) => [
