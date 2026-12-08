@@ -15,9 +15,7 @@ The browser is never the authority for enrollment, progress, grades, attempt lim
 
 ## Current checkpoint
 
-**Foundation, database schema, authentication, course authoring, learner enrollment/progress, assessment versioning, server-enforced attempt deadlines, required-assessment completion, assessor grading, and certificate eligibility/issuance: CI verified in GitHub Actions run #40 (all workflow stages passed, including the API integration suites). The role-aware homepage workflow links and access-order fixes are committed. A repeatable local multi-role browser walkthrough is documented but has not yet been manually executed.**
-
-This repository was empty at project start. The project charter, delivery sequence, architecture boundaries, and initial service scaffold are being established before domain features.
+**Foundation, database schema, authentication, course authoring, learner enrollment/progress, assessment versioning, server-enforced attempt deadlines, required-assessment completion, assessor grading, certificate eligibility/issuance, and provisioned demo-role sign-in: CI verified in GitHub Actions run #42 (all workflow stages passed, including 23 API integration tests). Role-aware homepage links and access-order fixes are committed. The multi-role browser walkthrough is documented but has not yet been manually executed.**
 
 - [Delivery roadmap and all 15 assessment mappings](docs/PROJECT-ROADMAP.md)
 - [Architecture and data ownership](docs/ARCHITECTURE.md)
