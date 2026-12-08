@@ -413,3 +413,41 @@ h2 { margin: 0; font-size: clamp(27px, 3vw, 38px); letter-spacing: -0.045em; lin
   .assessment-grade-criterion > label:last-child { grid-column: auto; }
   .assessment-submit-button { width: 100%; }
 }
+
+
+/* Assessment version management, deadlines, and completion certificates */
+.assessment-required-toggle { display: flex; align-items: center; gap: 9px; min-height: 42px; color: var(--green-dark); font-size: 10px; font-weight: 750; }
+.assessment-required-toggle input { width: 16px; height: 16px; accent-color: var(--green); }
+.assessment-required-label { align-self: flex-start; padding: 6px 8px; color: var(--green-dark); background: var(--soft); border-radius: 6px; font-size: 9px; font-weight: 750; }
+.assessment-list-item .quiet-button { align-self: flex-start; min-height: 34px; padding: 8px 11px; border: 1px solid var(--line); border-radius: 7px; font-size: 10px; }
+.assessment-countdown { display: flex; justify-content: flex-end; align-items: center; gap: 10px; max-width: 850px; margin: 0 auto 12px; color: var(--muted); font-size: 11px; }
+.assessment-countdown strong { padding: 7px 10px; color: var(--green-dark); background: var(--soft); border-radius: 7px; font-variant-numeric: tabular-nums; font-size: 14px; }
+.assessment-countdown.is-urgent strong { color: #a33b2b; background: #fff1ee; }
+.learning-completion-panel { margin: 20px 0 24px; padding: 20px; background: var(--surface); border: 1px solid var(--line); border-radius: 11px; }
+.learning-completion-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 17px 0; }
+.learning-completion-stats > div { display: flex; flex-direction: column; gap: 6px; padding: 13px; background: #f8faf7; border: 1px solid var(--line); border-radius: 8px; }
+.learning-completion-stats strong { color: var(--green-dark); font-size: 20px; }
+.learning-completion-stats span, .learning-completion-hint { color: var(--muted); font-size: 10px; line-height: 1.6; }
+.learning-completion-hint { margin: 8px 0 0; }
+.learning-certificate-button { width: auto; min-height: 40px; margin: 14px 0 0; padding: 0 16px; font-size: 10px; }
+.learning-certificate-issued { display: flex; align-items: center; justify-content: space-between; gap: 15px; padding: 15px; border: 1px solid #c9d9cd; background: #f6faf6; border-radius: 9px; }
+.learning-certificate-issued > div { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.learning-certificate-issued strong { color: var(--green-dark); font-size: 13px; overflow-wrap: anywhere; }
+.learning-certificate-issued span { color: var(--muted); font-size: 9px; }
+.certificate-verification-shell { min-height: 100vh; }
+.certificate-verification-card { max-width: 700px; margin: 65px auto; padding: clamp(22px, 5vw, 42px); background: var(--surface); border: 1px solid var(--line); border-radius: 13px; box-shadow: 0 18px 50px rgba(20, 45, 25, .06); }
+.certificate-verification-card h1 { margin: 15px 0; font-size: clamp(28px, 5vw, 43px); letter-spacing: -.04em; }
+.certificate-validity { display: inline-flex; padding: 7px 10px; border-radius: 999px; font-size: 10px; font-weight: 800; letter-spacing: .04em; }
+.certificate-validity.is-valid { color: #22633b; background: #e9f5ec; }
+.certificate-validity.is-revoked { color: #973b30; background: #fff0ed; }
+.certificate-recipient { margin: 0 0 22px; color: var(--green-dark); font-size: 17px; font-weight: 700; }
+.certificate-details { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.certificate-details > div { display: flex; flex-direction: column; gap: 6px; padding: 13px; background: #f8faf7; border: 1px solid var(--line); border-radius: 8px; min-width: 0; }
+.certificate-details span { color: var(--muted); font-size: 9px; }
+.certificate-details strong { color: var(--ink); font-size: 11px; overflow-wrap: anywhere; }
+.certificate-verification-note { margin-top: 22px; padding-top: 15px; border-top: 1px solid var(--line); color: var(--muted); font-size: 10px; }
+@media (max-width: 560px) {
+  .learning-completion-stats, .certificate-details { grid-template-columns: 1fr; }
+  .learning-certificate-issued { align-items: flex-start; flex-direction: column; }
+  .learning-certificate-button { width: 100%; }
+}

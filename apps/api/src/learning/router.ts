@@ -6,6 +6,7 @@ import {
   lessonProgress, topics,
 } from '@edusphere/database/schema';
 import { requireAnyRole, requireAuthenticatedUser } from '../auth/authorization.js';
+import { synchronizeEnrollmentCompletion } from './completion.js';
 
 const router = Router();
 const configuredOrigin = new URL(process.env.WEB_ORIGIN ?? 'http://localhost:3000').origin;
@@ -403,7 +404,7 @@ router.patch('/enrollments/:enrollmentId/lessons/:lessonId/progress', ...require
         eq(enrollments.id, enrollmentId),
         eq(enrollments.userId, request.auth!.userId),
         inArray(enrollments.status, ['active', 'completed']),
-      )).limit(1);
+      )).for('update').limit(1);
       if (!enrollment) return { error: 'ENROLLMENT_NOT_FOUND' as const };
 
       const [lesson] = await tx.select({ id: lessons.id }).from(lessons).where(and(
@@ -447,15 +448,7 @@ router.patch('/enrollments/:enrollmentId/lessons/:lessonId/progress', ...require
           eq(lessonProgress.enrollmentId, enrollment.id),
           eq(lessonProgress.lessonId, lessonId),
         )).returning();
-        // The lesson-progress row is the durable source of truth for completion.
-        const allProgress = await tx.select({ status: lessonProgress.status }).from(lessonProgress)
-          .where(eq(lessonProgress.enrollmentId, enrollment.id));
-        const completedAll = allProgress.length > 0 && allProgress.every((item) => item.status === 'completed');
-        const [updatedEnrollment] = completedAll && enrollment.status !== 'completed'
-          ? await tx.update(enrollments).set({ status: 'completed', completedAt: now, updatedAt: now })
-            .where(eq(enrollments.id, enrollment.id)).returning()
-          : [enrollment];
-        return { progress, enrollment: updatedEnrollment, error: null };
+        return { progress, error: null };
       }
 
       const [progress] = await tx.insert(lessonProgress).values({
@@ -468,14 +461,7 @@ router.patch('/enrollments/:enrollmentId/lessons/:lessonId/progress', ...require
         completedAt: status === 'completed' ? now : null,
         updatedAt: now,
       }).returning();
-      const allProgress = await tx.select({ status: lessonProgress.status }).from(lessonProgress)
-        .where(eq(lessonProgress.enrollmentId, enrollment.id));
-      const completedAll = allProgress.length > 0 && allProgress.every((item) => item.status === 'completed');
-      const [updatedEnrollment] = completedAll && enrollment.status !== 'completed'
-        ? await tx.update(enrollments).set({ status: 'completed', completedAt: now, updatedAt: now })
-          .where(eq(enrollments.id, enrollment.id)).returning()
-        : [enrollment];
-      return { progress, enrollment: updatedEnrollment, error: null };
+      return { progress, error: null };
     });
 
     if (updated.error) {
@@ -493,7 +479,12 @@ router.patch('/enrollments/:enrollmentId/lessons/:lessonId/progress', ...require
       return;
     }
 
-    response.status(200).json({ data: { progress: updated.progress, enrollment: updated.enrollment } });
+    const completion = await synchronizeEnrollmentCompletion(enrollmentId);
+    response.status(200).json({ data: { progress: updated.progress, enrollment: completion?.enrollment ?? null, completion: completion ? {
+      eligible: completion.eligible,
+      lessons: completion.lessons,
+      assessments: completion.assessments,
+    } : null } });
   } catch (error) {
     next(error);
   }

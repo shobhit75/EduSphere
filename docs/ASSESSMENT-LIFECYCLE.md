@@ -1,0 +1,46 @@
+# Assessment lifecycle, completion rules, and certificates
+
+This document describes how assessment versioning, attempt deadlines, required assessment outcomes, course completion, and certificate issuance work together.
+
+## Assessment version copy-forward
+
+- `POST /api/v1/assessments/courses/:courseId` creates and publishes version 1.
+- `POST /api/v1/assessments/courses/:courseId/:assessmentId/versions` creates the next published version for an assessment in the current published course version.
+- The copy-forward endpoint locks the assessment record, increments `version_number`, clones quiz questions and options or assignment rubric criteria, and can override `attemptLimit`, `passMark`, `timeLimitMinutes`, and `requiredForCompletion`.
+- Existing `assessment_attempts.assessment_version_id` values are never rewritten. The attempt, answer, and grade history remains pinned to the original version.
+- Learner/manager list routes show only the latest published version for each assessment. The version is a copy-forward snapshot; the current instructor UI does not yet edit the copied prompt/options/rubric before publishing.
+
+## Server-enforced attempt deadlines
+
+`timeLimitMinutes` is stored on `assessment_versions`. The deadline is calculated as `assessment_attempts.started_at + timeLimitMinutes` and returned as `expiresAt` by the learner attempt endpoint.
+
+The server checks the deadline on both `GET /api/v1/assessments/attempts/:attemptId` and `POST /api/v1/assessments/attempts/:attemptId/submit`. When an in-progress attempt is past its deadline, its state changes to `voided` with `submitted_at` set. A submission after the deadline is rejected with `ATTEMPT_EXPIRED`. A voided attempt still consumes one of the configured attempts. The UI displays a countdown, but the API remains authoritative.
+
+## Course completion
+
+An enrollment is completed only when:
+
+1. The pinned course version contains at least one lesson and every lesson has a `lesson_progress` row with `status = completed`.
+2. For each assessment in that course version, the latest published assessment version is inspected. If its `required_for_completion` flag is true, the learner must have at least one attempt for that exact version with `status = graded` and `passed = true`.
+
+Older versions do not remain separate requirements after a newer version is published. If the latest version changes the required flag to false, that assessment is no longer a completion requirement. If a later grade revision changes the only passing attempt to fail, completion is reopened.
+
+## Certificate eligibility, issuance, and revocation
+
+| Method | Path | Behavior |
+| --- | --- | --- |
+| GET | `/api/v1/certificates/enrollments/:enrollmentId/eligibility` | Learner-only, owner-scoped calculation of completion and certificate status |
+| POST | `/api/v1/certificates/enrollments/:enrollmentId/issue` | Learner-only, owner-scoped, trusted-origin issuance; idempotent for the enrollment |
+| GET | `/api/v1/certificates/verify/:certificateNumber` | Public verification of number, course/learner snapshot, issue date, and validity |
+
+Issuance requires server-calculated completion. The database permits one certificate row per enrollment; repeating the issue request returns the existing certificate. The snapshot freezes the learner name, course title/slug, course version, and completion time. The current flow is learner-triggered, so `issued_by` is null.
+
+If a later grade revision invalidates a required assessment pass, the completion evaluator reopens the enrollment and writes `revoked_at` on the existing certificate. The public verify endpoint then returns `valid: false`. A revoked certificate cannot yet be reissued; there is no PDF generation, digital signature, or external credential provider integration.
+
+## Migration
+
+`packages/database/drizzle/migrations/0002_assessment_completion.sql` adds `assessment_versions.required_for_completion BOOLEAN NOT NULL DEFAULT false` and a supporting partial index. Attempt deadlines use the existing `started_at` field and do not require a deadline-column migration.
+
+## Verification coverage
+
+The assessment integration suite tests version copy-forward, latest-version listing, required flag persistence, deadline expiry, voiding and attempt consumption, lesson-plus-assessment completion, passing retakes, certificate idempotency/public verification, and certificate revocation after regrading. Windows browser walkthrough and Playwright E2E remain pending.

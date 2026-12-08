@@ -11,11 +11,13 @@ export interface AssessmentSummary {
   attemptLimit: number;
   passMark: string;
   timeLimitMinutes: number | null;
+  requiredForCompletion: boolean;
   attemptsUsed?: number;
   canStartAttempt?: boolean;
   latestAttempt?: {
     id: string;
     attemptNumber: number;
+    versionNumber: number;
     status: 'in_progress' | 'submitted' | 'graded' | 'voided';
     score: string | null;
     passed: boolean | null;
@@ -54,6 +56,7 @@ export interface AssessmentAttemptPage {
     kind: 'quiz' | 'assignment';
     passMark: string;
     timeLimitMinutes: number | null;
+    expiresAt: string | null;
   };
   questions: AssessmentQuestion[];
   rubric: AssessmentRubricCriterion[];

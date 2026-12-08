@@ -214,6 +214,7 @@ export const assessmentVersions = pgTable('assessment_versions', {
   attemptLimit: integer('attempt_limit').notNull().default(1),
   passMark: numeric('pass_mark', { precision: 5, scale: 2 }).notNull().default('60'),
   timeLimitMinutes: integer('time_limit_minutes'),
+  requiredForCompletion: boolean('required_for_completion').notNull().default(false),
   isPublished: boolean('is_published').notNull().default(false),
   publishedAt: timestamp('published_at', { withTimezone: true }),
   createdAt: createdAt(),

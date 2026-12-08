@@ -8,6 +8,7 @@ import { authRouter } from './auth/router.js';
 import { coursesRouter } from './courses/router.js';
 import { learningRouter } from './learning/router.js';
 import { assessmentsRouter } from './assessments/router.js';
+import { certificatesRouter } from './certificates/router.js';
 
 const require = createRequire(import.meta.url);
 const pinoHttp = require('pino-http') as () => express.RequestHandler;
@@ -45,6 +46,7 @@ app.use('/api/v1/auth', authRouter);
 app.use('/api/v1/courses', coursesRouter);
 app.use('/api/v1/learning', learningRouter);
 app.use('/api/v1/assessments', assessmentsRouter);
+app.use('/api/v1/certificates', certificatesRouter);
 
 app.use((_request, response) => {
   response.status(404).json({ error: { code: 'NOT_FOUND', message: 'The requested API resource was not found.' } });

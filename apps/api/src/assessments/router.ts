@@ -11,6 +11,7 @@ import {
 import {
   requireAnyRole, requireAuthenticatedUser, requireCourseAssessor, requireCourseManager,
 } from '../auth/authorization.js';
+import { synchronizeEnrollmentCompletion } from '../learning/completion.js';
 
 const router = Router();
 const configuredOrigin = new URL(process.env.WEB_ORIGIN ?? 'http://localhost:3000').origin;
@@ -62,11 +63,13 @@ router.post('/courses/:courseId', ...requireCourseAuthor, requireCourseManager()
     const passMark = body.passMark === undefined ? 60 : Number(body.passMark);
     const timeLimitMinutes = body.timeLimitMinutes === undefined || body.timeLimitMinutes === null || body.timeLimitMinutes === ''
       ? null : Number(body.timeLimitMinutes);
+    const requiredForCompletion = body.requiredForCompletion === undefined ? false : body.requiredForCompletion;
     if ((kind !== 'quiz' && kind !== 'assignment') || !title ||
       (body.instructions !== undefined && instructions === null) ||
       (body.lessonId !== undefined && body.lessonId !== null && body.lessonId !== '' && !lessonId) ||
       !Number.isInteger(attemptLimit) || attemptLimit < 1 || attemptLimit > 20 ||
       !Number.isFinite(passMark) || passMark < 0 || passMark > 100 ||
+      typeof requiredForCompletion !== 'boolean' ||
       (timeLimitMinutes !== null && (!Number.isInteger(timeLimitMinutes) || timeLimitMinutes < 1 || timeLimitMinutes > 600))) {
       response.status(400).json({
         error: { code: 'VALIDATION_ERROR', message: 'Provide a title, quiz or assignment kind, 1–20 attempts, pass mark from 0–100, and an optional time limit from 1–600 minutes.' },
@@ -169,6 +172,7 @@ router.post('/courses/:courseId', ...requireCourseAuthor, requireCourseManager()
         attemptLimit,
         passMark: passMark.toFixed(2),
         timeLimitMinutes,
+        requiredForCompletion,
         isPublished: true,
         publishedAt: new Date(),
       }).returning();
@@ -247,6 +251,124 @@ router.get('/assessor/courses', requireAuthenticatedUser, requireAnyRole('assess
   }
 });
 
+router.post('/courses/:courseId/:assessmentId/versions', ...requireCourseAuthor, requireCourseManager(), requireTrustedOrigin, async (request, response, next) => {
+  try {
+    const courseId = request.params.courseId as string;
+    const assessmentId = request.params.assessmentId as string;
+    const body = isRecord(request.body) ? request.body : {};
+    const attemptLimit = body.attemptLimit === undefined ? undefined : Number(body.attemptLimit);
+    const passMark = body.passMark === undefined ? undefined : Number(body.passMark);
+    const timeLimitMinutes = body.timeLimitMinutes === undefined || body.timeLimitMinutes === null || body.timeLimitMinutes === ''
+      ? null : Number(body.timeLimitMinutes);
+    const requiredForCompletion = body.requiredForCompletion;
+    if ((attemptLimit !== undefined && (!Number.isInteger(attemptLimit) || attemptLimit < 1 || attemptLimit > 20)) ||
+      (passMark !== undefined && (!Number.isFinite(passMark) || passMark < 0 || passMark > 100)) ||
+      (body.timeLimitMinutes !== undefined && timeLimitMinutes !== null &&
+        (!Number.isInteger(timeLimitMinutes) || timeLimitMinutes < 1 || timeLimitMinutes > 600)) ||
+      (requiredForCompletion !== undefined && typeof requiredForCompletion !== 'boolean')) {
+      response.status(400).json({ error: { code: 'INVALID_ASSESSMENT_VERSION', message: 'Attempt limit must be 1–20, pass mark 0–100, time limit 1–600 minutes, and requiredForCompletion must be a boolean.' } });
+      return;
+    }
+
+    const [publishedCourseVersion] = await db.select({ id: courseVersions.id })
+      .from(courseVersions).where(and(
+        eq(courseVersions.courseId, courseId),
+        eq(courseVersions.status, 'published'),
+      )).orderBy(desc(courseVersions.versionNumber)).limit(1);
+    if (!publishedCourseVersion) {
+      response.status(409).json({ error: { code: 'PUBLISHED_COURSE_VERSION_REQUIRED', message: 'Publish the course before revising an assessment.' } });
+      return;
+    }
+
+    const result = await db.transaction(async (tx) => {
+      const [assessment] = await tx.select().from(assessments)
+        .where(and(
+          eq(assessments.id, assessmentId),
+          eq(assessments.courseVersionId, publishedCourseVersion.id),
+        )).for('update').limit(1);
+      if (!assessment) return { error: 'ASSESSMENT_NOT_FOUND' as const };
+
+      const [latest] = await tx.select().from(assessmentVersions)
+        .where(eq(assessmentVersions.assessmentId, assessment.id))
+        .orderBy(desc(assessmentVersions.versionNumber))
+        .for('update')
+        .limit(1);
+      if (!latest || !latest.isPublished) return { error: 'PUBLISHED_VERSION_NOT_FOUND' as const };
+
+      const [version] = await tx.insert(assessmentVersions).values({
+        assessmentId: assessment.id,
+        courseVersionId: assessment.courseVersionId,
+        versionNumber: latest.versionNumber + 1,
+        attemptLimit: attemptLimit ?? latest.attemptLimit,
+        passMark: (passMark ?? Number(latest.passMark)).toFixed(2),
+        timeLimitMinutes: body.timeLimitMinutes === undefined ? latest.timeLimitMinutes : timeLimitMinutes,
+        requiredForCompletion: requiredForCompletion ?? latest.requiredForCompletion,
+        isPublished: true,
+        publishedAt: new Date(),
+      }).returning();
+
+      const previousQuestions = await tx.select().from(assessmentQuestions)
+        .where(eq(assessmentQuestions.assessmentVersionId, latest.id))
+        .orderBy(asc(assessmentQuestions.position));
+      for (const question of previousQuestions) {
+        const [copiedQuestion] = await tx.insert(assessmentQuestions).values({
+          assessmentVersionId: version.id,
+          questionType: question.questionType,
+          prompt: question.prompt,
+          points: question.points,
+          position: question.position,
+        }).returning();
+        const previousOptions = await tx.select().from(assessmentOptions)
+          .where(eq(assessmentOptions.questionId, question.id))
+          .orderBy(asc(assessmentOptions.position));
+        if (previousOptions.length > 0) {
+          await tx.insert(assessmentOptions).values(previousOptions.map((option) => ({
+            questionId: copiedQuestion.id,
+            label: option.label,
+            optionText: option.optionText,
+            isCorrect: option.isCorrect,
+            position: option.position,
+          })));
+        }
+      }
+
+      const previousRubric = await tx.select().from(rubricCriteria)
+        .where(eq(rubricCriteria.assessmentVersionId, latest.id))
+        .orderBy(asc(rubricCriteria.position));
+      if (previousRubric.length > 0) {
+        await tx.insert(rubricCriteria).values(previousRubric.map((criterion) => ({
+          assessmentVersionId: version.id,
+          name: criterion.name,
+          description: criterion.description,
+          maxPoints: criterion.maxPoints,
+          position: criterion.position,
+        })));
+      }
+      return { assessment, previousVersion: latest, version };
+    });
+
+    if ('error' in result) {
+      const notFound = result.error === 'ASSESSMENT_NOT_FOUND';
+      response.status(notFound ? 404 : 409).json({
+        error: { code: result.error, message: notFound
+          ? 'This assessment does not belong to the current published course version.'
+          : 'A published assessment version is required before creating a revision.' },
+      });
+      return;
+    }
+    response.status(201).json({
+      data: {
+        assessment: { id: result.assessment.id, title: result.assessment.title, kind: result.assessment.kind },
+        previousVersionNumber: result.previousVersion.versionNumber,
+        version: result.version,
+        copiedContent: true,
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
 router.get('/courses/:courseId', ...requireCourseAuthor, requireCourseManager(), async (request, response, next) => {
   try {
     const courseId = request.params.courseId as string;
@@ -271,14 +393,17 @@ router.get('/courses/:courseId', ...requireCourseAuthor, requireCourseManager(),
       attemptLimit: assessmentVersions.attemptLimit,
       passMark: assessmentVersions.passMark,
       timeLimitMinutes: assessmentVersions.timeLimitMinutes,
+      requiredForCompletion: assessmentVersions.requiredForCompletion,
     }).from(assessments)
       .innerJoin(assessmentVersions, eq(assessmentVersions.assessmentId, assessments.id))
       .where(and(
         eq(assessments.courseVersionId, version.id),
         eq(assessmentVersions.isPublished, true),
       ))
-      .orderBy(asc(assessments.position), asc(assessments.createdAt));
-    response.status(200).json({ data: { assessments: rows } });
+      .orderBy(asc(assessments.position), desc(assessmentVersions.versionNumber));
+    const latestByAssessment = new Map<string, typeof rows[number]>();
+    for (const row of rows) if (!latestByAssessment.has(row.id)) latestByAssessment.set(row.id, row);
+    response.status(200).json({ data: { assessments: [...latestByAssessment.values()] } });
   } catch (error) {
     next(error);
   }
@@ -308,44 +433,54 @@ router.get('/enrollments/:enrollmentId', ...requireLearner, async (request, resp
       attemptLimit: assessmentVersions.attemptLimit,
       passMark: assessmentVersions.passMark,
       timeLimitMinutes: assessmentVersions.timeLimitMinutes,
+      requiredForCompletion: assessmentVersions.requiredForCompletion,
     }).from(assessments)
       .innerJoin(assessmentVersions, eq(assessmentVersions.assessmentId, assessments.id))
       .where(and(
         eq(assessments.courseVersionId, enrollment.courseVersionId),
         eq(assessmentVersions.isPublished, true),
       ))
-      .orderBy(asc(assessments.position), asc(assessments.createdAt));
+      .orderBy(asc(assessments.position), desc(assessmentVersions.versionNumber));
+    const latestByAssessment = new Map<string, typeof rows[number]>();
+    for (const row of rows) if (!latestByAssessment.has(row.assessmentId)) latestByAssessment.set(row.assessmentId, row);
+    const latestRows = [...latestByAssessment.values()];
 
-    const assessmentIds = rows.map((row) => row.assessmentVersionId);
-    const attemptRows = assessmentIds.length === 0 ? [] : await db.select({
+    const allAssessmentVersionIds = rows.map((row) => row.assessmentVersionId);
+    const attemptRows = allAssessmentVersionIds.length === 0 ? [] : await db.select({
+      assessmentId: assessmentVersions.assessmentId,
       assessmentVersionId: assessmentAttempts.assessmentVersionId,
+      attemptVersionNumber: assessmentVersions.versionNumber,
       attemptNumber: assessmentAttempts.attemptNumber,
       status: assessmentAttempts.status,
+      startedAt: assessmentAttempts.startedAt,
       score: assessmentAttempts.score,
       passed: assessmentAttempts.passed,
       id: assessmentAttempts.id,
     }).from(assessmentAttempts)
+      .innerJoin(assessmentVersions, eq(assessmentVersions.id, assessmentAttempts.assessmentVersionId))
       .where(and(
         eq(assessmentAttempts.enrollmentId, enrollment.id),
-        inArray(assessmentAttempts.assessmentVersionId, assessmentIds),
-      )).orderBy(desc(assessmentAttempts.attemptNumber));
+        inArray(assessmentAttempts.assessmentVersionId, allAssessmentVersionIds),
+      )).orderBy(desc(assessmentAttempts.startedAt));
 
     response.status(200).json({
       data: {
-        assessments: rows.map((row) => {
-          const attempts = attemptRows.filter((attempt) => attempt.assessmentVersionId === row.assessmentVersionId);
+        assessments: latestRows.map((row) => {
+          const attempts = attemptRows.filter((attempt) => attempt.assessmentId === row.assessmentId);
           const latest = attempts[0];
+          const currentVersionAttempts = attemptRows.filter((attempt) => attempt.assessmentVersionId === row.assessmentVersionId);
           return {
             ...row,
-            attemptsUsed: attempts.length,
+            attemptsUsed: currentVersionAttempts.length,
             latestAttempt: latest ? {
               id: latest.id,
               attemptNumber: latest.attemptNumber,
+              versionNumber: latest.attemptVersionNumber,
               status: latest.status,
               score: latest.score,
               passed: latest.passed,
             } : null,
-            canStartAttempt: attempts.length < row.attemptLimit,
+            canStartAttempt: currentVersionAttempts.length < row.attemptLimit,
           };
         }),
       },
@@ -377,6 +512,17 @@ router.post('/enrollments/:enrollmentId/:assessmentVersionId/attempts', ...requi
       const [assessment] = await tx.select().from(assessments)
         .where(eq(assessments.id, version.assessmentId)).limit(1);
       if (!assessment) return { error: 'ASSESSMENT_NOT_FOUND' as const };
+      const [latestPublishedVersion] = await tx.select({ id: assessmentVersions.id })
+        .from(assessmentVersions)
+        .where(and(
+          eq(assessmentVersions.assessmentId, assessment.id),
+          eq(assessmentVersions.isPublished, true),
+        ))
+        .orderBy(desc(assessmentVersions.versionNumber))
+        .limit(1);
+      if (!latestPublishedVersion || latestPublishedVersion.id !== version.id) {
+        return { error: 'ASSESSMENT_NOT_FOUND' as const };
+      }
 
       const [attemptCount] = await tx.select({ value: count() }).from(assessmentAttempts).where(and(
         eq(assessmentAttempts.enrollmentId, enrollment.id),
@@ -407,7 +553,10 @@ router.post('/enrollments/:enrollmentId/:assessmentVersionId/attempts', ...requi
       return;
     }
 
-    response.status(201).json({ data: result });
+    const expiresAt = result.version.timeLimitMinutes
+      ? new Date(result.attempt.startedAt.getTime() + result.version.timeLimitMinutes * 60_000).toISOString()
+      : null;
+    response.status(201).json({ data: { ...result, expiresAt } });
   } catch (error) {
     next(error);
   }
@@ -444,6 +593,21 @@ router.get('/attempts/:attemptId', ...requireLearner, async (request, response, 
       return;
     }
 
+    const expiresAt = attempt.timeLimitMinutes
+      ? new Date(attempt.startedAt.getTime() + attempt.timeLimitMinutes * 60_000)
+      : null;
+    let effectiveStatus = attempt.status;
+    if (effectiveStatus === 'in_progress' && expiresAt && expiresAt.getTime() <= Date.now()) {
+      await db.update(assessmentAttempts).set({
+        status: 'voided',
+        submittedAt: new Date(),
+      }).where(and(
+        eq(assessmentAttempts.id, attemptId),
+        eq(assessmentAttempts.status, 'in_progress'),
+      ));
+      effectiveStatus = 'voided';
+    }
+
     const questions = attempt.kind === 'quiz'
       ? await db.select().from(assessmentQuestions)
         .where(eq(assessmentQuestions.assessmentVersionId, attempt.assessmentVersionId))
@@ -473,7 +637,7 @@ router.get('/attempts/:attemptId', ...requireLearner, async (request, response, 
 
     response.status(200).json({
       data: {
-        attempt,
+        attempt: { ...attempt, status: effectiveStatus, expiresAt: expiresAt?.toISOString() ?? null },
         questions: questions.map((question) => ({
           id: question.id,
           questionType: question.questionType,
@@ -510,6 +674,16 @@ router.post('/attempts/:attemptId/submit', ...requireLearner, requireTrustedOrig
         )).for('update').limit(1);
       if (!attempt) return { error: 'ATTEMPT_NOT_FOUND' as const };
       if (attempt.attempt.status !== 'in_progress') return { error: 'ATTEMPT_NOT_OPEN' as const };
+      if (attempt.version.timeLimitMinutes) {
+        const deadline = attempt.attempt.startedAt.getTime() + attempt.version.timeLimitMinutes * 60_000;
+        if (Date.now() >= deadline) {
+          await tx.update(assessmentAttempts).set({
+            status: 'voided',
+            submittedAt: new Date(),
+          }).where(eq(assessmentAttempts.id, attemptId));
+          return { error: 'ATTEMPT_EXPIRED' as const };
+        }
+      }
 
       if (attempt.assessment.kind === 'assignment') {
         const bodyText = requiredText(body.bodyText, 100_000);
@@ -587,6 +761,7 @@ router.post('/attempts/:attemptId/submit', ...requireLearner, requireTrustedOrig
       const statuses: Record<string, number> = {
         ATTEMPT_NOT_FOUND: 404,
         ATTEMPT_NOT_OPEN: 409,
+        ATTEMPT_EXPIRED: 409,
         ASSIGNMENT_RESPONSE_REQUIRED: 400,
         INVALID_ANSWERS: 400,
         DUPLICATE_QUESTION_ANSWER: 400,
@@ -594,6 +769,7 @@ router.post('/attempts/:attemptId/submit', ...requireLearner, requireTrustedOrig
       const messages: Record<string, string> = {
         ATTEMPT_NOT_FOUND: 'Attempt not found.',
         ATTEMPT_NOT_OPEN: 'This attempt has already been submitted.',
+        ATTEMPT_EXPIRED: 'The allowed time for this attempt has expired. Start another attempt if one remains.',
         ASSIGNMENT_RESPONSE_REQUIRED: 'Provide written assignment content before submitting.',
         INVALID_ANSWERS: 'Answers must reference valid questions and options from this assessment.',
         DUPLICATE_QUESTION_ANSWER: 'Provide at most one answer per question.',
@@ -603,6 +779,7 @@ router.post('/attempts/:attemptId/submit', ...requireLearner, requireTrustedOrig
       return;
     }
 
+    await synchronizeEnrollmentCompletion(result.attempt.enrollmentId);
     response.status(200).json({ data: result });
   } catch (error) {
     next(error);
@@ -858,6 +1035,7 @@ router.post('/courses/:courseId/attempts/:attemptId/grade', requireAuthenticated
       return;
     }
 
+    await synchronizeEnrollmentCompletion(result.attempt.enrollmentId);
     response.status(200).json({ data: result });
   } catch (error) {
     next(error);

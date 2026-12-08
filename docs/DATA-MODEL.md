@@ -47,7 +47,7 @@ The database checks that a lesson belongs to the same course version as its topi
 | Table | Responsibility |
 | --- | --- |
 | `assessments` | Quiz or assignment identity attached to a course version and optionally a lesson |
-| `assessment_versions` | Versioned attempt limit, pass mark, time limit, and publication state |
+| `assessment_versions` | Versioned attempt limit, pass mark, time limit, required-for-completion policy, and publication state |
 | `assessment_questions` | Ordered question prompts and point values |
 | `assessment_options` | Choice options; correctness is server-only data |
 | `assessment_attempts` | Attempt number, state, timing, score, and idempotency key |
@@ -72,7 +72,7 @@ Correct-answer fields in `assessment_options` must never be included in learner-
 | `audit_logs` | Security- and business-relevant actor/action/entity history |
 | `outbox_events` | Transactional outbox for reliable background processing |
 
-Certificate eligibility is calculated by the application from persisted enrollment, required lesson progress, and final assessment outcomes. A learner cannot set eligibility or issue a certificate by changing browser state. The certificate row is inserted only after the eligibility transaction succeeds.
+Certificate eligibility is calculated by the application from persisted enrollment, lesson progress, and passing graded attempts for the latest published assessment versions marked `required_for_completion`. A learner cannot set eligibility or issue a certificate by changing browser state. The certificate row is inserted only after the server confirms that the enrollment is completed. If a later regrade invalidates a required assessment pass, completion is reopened and the certificate is revoked.
 
 The outbox event is written in the same database transaction as the business change it describes. A worker can then deliver the event with retry and deduplication controls. Redis is a transport/cache layer, not the authoritative record of whether an action happened.
 

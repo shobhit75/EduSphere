@@ -75,7 +75,17 @@ export default function AssessmentAttemptPage() {
       await loadResult();
       setNotice(page.attempt.kind === 'quiz' ? 'Your quiz has been automatically graded.' : 'Your assignment has been submitted for assessor review.');
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Could not submit this attempt.');
+      const message = reason instanceof Error ? reason.message : 'Could not submit this attempt.';
+      setError(message);
+      if (/expired|time limit/i.test(message)) {
+        try {
+          const refreshed = await assessmentRequest<AssessmentAttemptPage>('attempts/' + encodeURIComponent(attemptId));
+          setPage(refreshed);
+          if (refreshed.attempt.status !== 'in_progress') await loadResult();
+        } catch {
+          // The original deadline error is already visible to the learner.
+        }
+      }
     } finally {
       setBusy(false);
     }
@@ -88,7 +98,7 @@ export default function AssessmentAttemptPage() {
 
   return (
     <main className="catalog-shell assessment-attempt-shell">
-      <header className="workspace-header"><Link className="brand" href="/workspace/learning"><span className="brand-mark">E</span><span>EduSphere</span></Link><Link className="quiet-link" href="/workspace/learning">My learning</Link></header>
+      <header className="workspace-header"><Link className="brand" href="/workspace/learning"><span className="brand-mark">E</span><span>EduSphere</span></Link><Link className="quiet-link" href={page ? "/learn/" + page.attempt.enrollmentId : "/workspace/learning"}>Course room</Link></header>
       <section className="catalog-heading">
         <p className="eyebrow">{page.attempt.kind} · Attempt {page.attempt.attemptNumber}</p>
         <h1>{page.attempt.title}</h1>
@@ -120,7 +130,7 @@ export default function AssessmentAttemptPage() {
               ) : <p>Your work is saved. An assigned assessor has not graded it yet.</p>}
             </>
           )}
-          <Link className="primary-link" href="/workspace/learning">Return to my learning ↗</Link>
+          <Link className="primary-link" href={"/learn/" + page.attempt.enrollmentId}>Return to course room ↗</Link>
         </section>
       ) : (
         <form className="assessment-attempt-form" onSubmit={submit}>

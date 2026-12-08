@@ -22,6 +22,9 @@ export default function CourseAssessmentsPage() {
   const [instructions, setInstructions] = useState('');
   const [attemptLimit, setAttemptLimit] = useState('2');
   const [passMark, setPassMark] = useState('60');
+  const [timeLimitMinutes, setTimeLimitMinutes] = useState('');
+  const [requiredForCompletion, setRequiredForCompletion] = useState(false);
+  const [versioningId, setVersioningId] = useState<string | null>(null);
   const [questionPrompt, setQuestionPrompt] = useState('');
   const [options, setOptions] = useState<ChoiceOption[]>([
     { text: '', isCorrect: true },
@@ -78,6 +81,8 @@ export default function CourseAssessmentsPage() {
           instructions,
           attemptLimit: Number(attemptLimit),
           passMark: Number(passMark),
+          timeLimitMinutes: timeLimitMinutes === '' ? null : Number(timeLimitMinutes),
+          requiredForCompletion,
           questions: [{
             questionType: 'single_choice',
             prompt: questionPrompt,
@@ -91,6 +96,8 @@ export default function CourseAssessmentsPage() {
           instructions,
           attemptLimit: Number(attemptLimit),
           passMark: Number(passMark),
+          timeLimitMinutes: timeLimitMinutes === '' ? null : Number(timeLimitMinutes),
+          requiredForCompletion,
           rubricCriteria: rubricNames.map((name, index) => ({
             name,
             maxPoints: Number(rubricPoints[index]),
@@ -116,6 +123,24 @@ export default function CourseAssessmentsPage() {
       setError(reason instanceof Error ? reason.message : 'Could not create this assessment.');
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function createNextVersion(item: AssessmentSummary) {
+    setVersioningId(item.id);
+    setError('');
+    setNotice('');
+    try {
+      const result = await assessmentRequest<{ version: { versionNumber: number } }>(
+        'courses/' + encodeURIComponent(courseId) + '/' + encodeURIComponent(item.id) + '/versions',
+        { method: 'POST', body: '{}' },
+      );
+      await loadAssessments();
+      setNotice('Version ' + result.version.versionNumber + ' was created as a published copy. Older attempts remain attached to their original version.');
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Could not create the next assessment version.');
+    } finally {
+      setVersioningId(null);
     }
   }
 
@@ -152,6 +177,10 @@ export default function CourseAssessmentsPage() {
               <label className="field"><span>Allowed attempts</span><input type="number" min="1" max="20" value={attemptLimit} onChange={(event) => setAttemptLimit(event.target.value)} required/></label>
               <label className="field"><span>Pass mark (%)</span><input type="number" min="0" max="100" value={passMark} onChange={(event) => setPassMark(event.target.value)} required/></label>
             </div>
+            <div className="assessment-form-row">
+              <label className="field"><span>Time limit (minutes, optional)</span><input type="number" min="1" max="600" value={timeLimitMinutes} onChange={(event) => setTimeLimitMinutes(event.target.value)} placeholder="No time limit"/></label>
+              <label className="assessment-required-toggle"><input type="checkbox" checked={requiredForCompletion} onChange={(event) => setRequiredForCompletion(event.target.checked)}/> Required to complete the course</label>
+            </div>
             {kind === 'quiz' ? (
               <section className="assessment-builder-block">
                 <p className="eyebrow">Single-choice question</p>
@@ -187,13 +216,15 @@ export default function CourseAssessmentsPage() {
                 <article className="assessment-list-item" key={item.assessmentVersionId}>
                   <div className="learning-card-top"><span>{item.kind.toUpperCase()}</span><span>V{item.versionNumber}</span></div>
                   <h3>{item.title}</h3>
-                  <p>{item.attemptLimit} attempts · pass mark {item.passMark}%</p>
+                  <p>{item.attemptLimit} attempts · pass mark {item.passMark}% · {item.timeLimitMinutes ? item.timeLimitMinutes + ' min' : 'no time limit'}</p>
+                  {item.requiredForCompletion && <span className="assessment-required-label">Required for course completion</span>}
                   <span className="studio-status published">Published</span>
+                  <button className="quiet-button" type="button" onClick={() => createNextVersion(item)} disabled={versioningId !== null}>{versioningId === item.id ? 'Creating version…' : 'Create next version copy'}</button>
                 </article>
               ))}
             </div>
           )}
-          <div className="assessment-admin-note"><strong>Versioning rule</strong><p>This builder publishes version 1 only. Creating version 2 from the same assessment is not implemented yet; attempt records are still pinned to the assessment version they started.</p></div>
+          <div className="assessment-admin-note"><strong>Versioning rule</strong><p>The next-version action creates a new published snapshot by copying the current questions or rubric and assessment rules. Existing attempts remain pinned to their original assessment version. Editing the copied question/rubric content in-place is not available yet.</p></div>
           <Link className="quiet-link" href="/assessor">Open assessor workspace ↗</Link>
         </aside>
       </div>

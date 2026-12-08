@@ -15,7 +15,7 @@ The browser is never the authority for enrollment, progress, grades, attempt lim
 
 ## Current checkpoint
 
-**Foundation, database schema, authentication, course authoring, learner enrollment/progress, version-1 quiz and assignment workflows, assessor grading, and learner assessment UI: CI verified in GitHub Actions run #24 (19/19 API tests). Windows browser walkthrough and remaining assessment/versioning/operations scope remain pending.**
+**Foundation, database schema, authentication, course authoring, learner enrollment/progress, assessment version copy-forward, server-enforced attempt deadlines, required-assessment completion rules, and certificate eligibility/issuance: implementation added; the lifecycle CI run is pending. Windows browser walkthrough remains pending.**
 
 This repository was empty at project start. The project charter, delivery sequence, architecture boundaries, and initial service scaffold are being established before domain features.
 
@@ -27,6 +27,7 @@ This repository was empty at project start. The project charter, delivery sequen
 - [Course authoring and publishing](docs/COURSE-AUTHORING.md)
 - [Learner enrollment, lesson access, and progress](docs/LEARNER-ENROLLMENT.md)
 - [Quizzes, assignments, attempts, and assessor grading](docs/ASSESSMENTS.md)
+- [Assessment lifecycle, completion rules, and certificates](docs/ASSESSMENT-LIFECYCLE.md)
 
 ## Technology baseline
 
@@ -73,6 +74,8 @@ Local URLs:
 - Course assessment authoring: http://localhost:3000/instructor/courses/COURSE_ID/assessments
 - Learner assessment attempt: http://localhost:3000/assessments/attempt/ATTEMPT_ID
 - Assessor workspace: http://localhost:3000/assessor (requires course assessor membership or administrator role)
+- Certificate verification: http://localhost:3000/certificates/verify/CERTIFICATE_NUMBER
+- Certificate API: http://localhost:4000/api/v1/certificates
 - Published course catalog: http://localhost:3000/catalog
 - FastAPI health: http://localhost:8000/healthz
 - PostgreSQL: localhost:5432

@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, describe, expect, it } from 'vitest';
 import request from 'supertest';
-import { inArray } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import { app } from '../src/app.js';
 import { closeDatabase, db } from '@edusphere/database/client';
 import {
-  assessments, authSessions, courseMembers, courseVersions, courses, enrollments, userRoles, users,
+  assessmentAttempts, assessments, authSessions, certificates, courseMembers, courseVersions, courses, enrollments, userRoles, users,
 } from '@edusphere/database/schema';
 import { createSessionToken, hashSessionToken, SESSION_COOKIE_NAME } from '../src/auth/session.js';
 
@@ -302,8 +302,379 @@ describe('versioned assessment attempts, submissions, and grading', () => {
   });
 });
 
+
+  it('copies a new immutable assessment version and enforces the server-side time limit', async () => {
+    const instructor = await createSignedInUser('instructor');
+    const learner = await createSignedInUser('learner');
+    const { course, lesson } = await createPublishedCourse(instructor.cookie);
+    const enrollment = await enrollLearner(course.id, learner.cookie);
+
+    const first = await request(app)
+      .post('/api/v1/assessments/courses/' + course.id)
+      .set('Origin', webOrigin)
+      .set('Cookie', instructor.cookie)
+      .send({
+        kind: 'quiz',
+        title: 'Versioned check',
+        attemptLimit: 1,
+        timeLimitMinutes: 1,
+        requiredForCompletion: false,
+        questions: [{
+          questionType: 'single_choice',
+          prompt: 'Which answer is correct?',
+          points: 1,
+          options: [
+            { text: 'Correct', isCorrect: true },
+            { text: 'Incorrect', isCorrect: false },
+          ],
+        }],
+      })
+      .expect(201);
+    const assessmentId = first.body.data.assessment.id;
+    const versionOneId = first.body.data.version.id;
+
+    // A learner may finish an in-progress attempt on version 1 before version 2 is published.
+    const versionOneAttempt = await request(app)
+      .post('/api/v1/assessments/enrollments/' + enrollment.id + '/' + versionOneId + '/attempts')
+      .set('Origin', webOrigin)
+      .set('Cookie', learner.cookie)
+      .send({})
+      .expect(201);
+    const versionOnePage = await request(app)
+      .get('/api/v1/assessments/attempts/' + versionOneAttempt.body.data.attempt.id)
+      .set('Cookie', learner.cookie)
+      .expect(200);
+    await request(app)
+      .post('/api/v1/assessments/attempts/' + versionOneAttempt.body.data.attempt.id + '/submit')
+      .set('Origin', webOrigin)
+      .set('Cookie', learner.cookie)
+      .send({
+        answers: [{
+          questionId: versionOnePage.body.data.questions[0].id,
+          optionIds: [versionOnePage.body.data.questions[0].options[0].id],
+        }],
+      })
+      .expect(200);
+
+    const second = await request(app)
+      .post('/api/v1/assessments/courses/' + course.id + '/' + assessmentId + '/versions')
+      .set('Origin', webOrigin)
+      .set('Cookie', instructor.cookie)
+      .send({ attemptLimit: 2, timeLimitMinutes: 1, requiredForCompletion: true })
+      .expect(201);
+    expect(second.body.data.version.versionNumber).toBe(2);
+    expect(second.body.data.previousVersionNumber).toBe(1);
+    expect(second.body.data.version.requiredForCompletion).toBe(true);
+
+    // New attempts cannot be opened against a superseded published version.
+    await request(app)
+      .post('/api/v1/assessments/enrollments/' + enrollment.id + '/' + versionOneId + '/attempts')
+      .set('Origin', webOrigin)
+      .set('Cookie', learner.cookie)
+      .send({})
+      .expect(404);
+
+    const managerList = await request(app)
+      .get('/api/v1/assessments/courses/' + course.id)
+      .set('Cookie', instructor.cookie)
+      .expect(200);
+    expect(managerList.body.data.assessments).toHaveLength(1);
+    expect(managerList.body.data.assessments[0].versionNumber).toBe(2);
+
+    const learnerList = await request(app)
+      .get('/api/v1/assessments/enrollments/' + enrollment.id)
+      .set('Cookie', learner.cookie)
+      .expect(200);
+    expect(learnerList.body.data.assessments).toHaveLength(1);
+    expect(learnerList.body.data.assessments[0].assessmentVersionId).toBe(second.body.data.version.id);
+    expect(learnerList.body.data.assessments[0].requiredForCompletion).toBe(true);
+
+    await request(app)
+      .patch('/api/v1/learning/enrollments/' + enrollment.id + '/lessons/' + lesson.id + '/progress')
+      .set('Origin', webOrigin)
+      .set('Cookie', learner.cookie)
+      .send({ status: 'completed', lastPositionSeconds: 0 })
+      .expect(200);
+    const completionAfterOldPass = await request(app)
+      .get('/api/v1/certificates/enrollments/' + enrollment.id + '/eligibility')
+      .set('Cookie', learner.cookie)
+      .expect(200);
+    expect(completionAfterOldPass.body.data.eligible).toBe(false);
+    expect(completionAfterOldPass.body.data.assessments.remainingAssessmentVersionIds).toContain(second.body.data.version.id);
+
+    const started = await request(app)
+      .post('/api/v1/assessments/enrollments/' + enrollment.id + '/' + second.body.data.version.id + '/attempts')
+      .set('Origin', webOrigin)
+      .set('Cookie', learner.cookie)
+      .send({})
+      .expect(201);
+    const attemptId = started.body.data.attempt.id;
+    expect(started.body.data.expiresAt).toBeTruthy();
+
+    const attemptPage = await request(app)
+      .get('/api/v1/assessments/attempts/' + attemptId)
+      .set('Cookie', learner.cookie)
+      .expect(200);
+    expect(attemptPage.body.data.questions).toHaveLength(1);
+    expect(attemptPage.body.data.questions[0].options).toHaveLength(2);
+    expect(attemptPage.body.data.attempt.expiresAt).toBeTruthy();
+
+    await db.update(assessmentAttempts).set({
+      startedAt: new Date(Date.now() - 5 * 60_000),
+    }).where(eq(assessmentAttempts.id, attemptId));
+
+    const expiredSubmit = await request(app)
+      .post('/api/v1/assessments/attempts/' + attemptId + '/submit')
+      .set('Origin', webOrigin)
+      .set('Cookie', learner.cookie)
+      .send({ answers: [] })
+      .expect(409);
+    expect(expiredSubmit.body.error.code).toBe('ATTEMPT_EXPIRED');
+
+    const expiredPage = await request(app)
+      .get('/api/v1/assessments/attempts/' + attemptId)
+      .set('Cookie', learner.cookie)
+      .expect(200);
+    expect(expiredPage.body.data.attempt.status).toBe('voided');
+
+    // The expired attempt consumes one of the two allowed attempts for version 2.
+    await request(app)
+      .post('/api/v1/assessments/enrollments/' + enrollment.id + '/' + second.body.data.version.id + '/attempts')
+      .set('Origin', webOrigin)
+      .set('Cookie', learner.cookie)
+      .send({})
+      .expect(201);
+    expect(versionOneId).not.toBe(second.body.data.version.id);
+  });
+
+  it('requires all lessons and required assessments before completion and issues an idempotent verifiable certificate', async () => {
+    const instructor = await createSignedInUser('instructor');
+    const learner = await createSignedInUser('learner');
+    const { course, lesson } = await createPublishedCourse(instructor.cookie);
+    const enrollment = await enrollLearner(course.id, learner.cookie);
+
+    const created = await request(app)
+      .post('/api/v1/assessments/courses/' + course.id)
+      .set('Origin', webOrigin)
+      .set('Cookie', instructor.cookie)
+      .send({
+        kind: 'quiz',
+        title: 'Required final check',
+        attemptLimit: 2,
+        passMark: 50,
+        requiredForCompletion: true,
+        questions: [{
+          questionType: 'single_choice',
+          prompt: 'Select the correct answer.',
+          points: 2,
+          options: [
+            { text: 'Correct answer', isCorrect: true },
+            { text: 'Wrong answer', isCorrect: false },
+          ],
+        }],
+      })
+      .expect(201);
+    const assessmentVersionId = created.body.data.version.id;
+
+    await request(app)
+      .patch('/api/v1/learning/enrollments/' + enrollment.id + '/lessons/' + lesson.id + '/progress')
+      .set('Origin', webOrigin)
+      .set('Cookie', learner.cookie)
+      .send({ status: 'completed', lastPositionSeconds: 0 })
+      .expect(200);
+
+    const beforePassing = await request(app)
+      .get('/api/v1/certificates/enrollments/' + enrollment.id + '/eligibility')
+      .set('Cookie', learner.cookie)
+      .expect(200);
+    expect(beforePassing.body.data.eligible).toBe(false);
+    expect(beforePassing.body.data.lessons.remainingLessonIds).toHaveLength(0);
+    expect(beforePassing.body.data.assessments.remainingAssessmentVersionIds).toContain(assessmentVersionId);
+
+    await request(app)
+      .post('/api/v1/certificates/enrollments/' + enrollment.id + '/issue')
+      .set('Origin', webOrigin)
+      .set('Cookie', learner.cookie)
+      .send({})
+      .expect(409);
+
+    const startFirst = await request(app)
+      .post('/api/v1/assessments/enrollments/' + enrollment.id + '/' + assessmentVersionId + '/attempts')
+      .set('Origin', webOrigin)
+      .set('Cookie', learner.cookie)
+      .send({})
+      .expect(201);
+    const attemptFirst = await request(app)
+      .get('/api/v1/assessments/attempts/' + startFirst.body.data.attempt.id)
+      .set('Cookie', learner.cookie)
+      .expect(200);
+    await request(app)
+      .post('/api/v1/assessments/attempts/' + startFirst.body.data.attempt.id + '/submit')
+      .set('Origin', webOrigin)
+      .set('Cookie', learner.cookie)
+      .send({
+        answers: [{
+          questionId: attemptFirst.body.data.questions[0].id,
+          optionIds: [attemptFirst.body.data.questions[0].options[1].id],
+        }],
+      })
+      .expect(200);
+
+    const afterFail = await request(app)
+      .get('/api/v1/certificates/enrollments/' + enrollment.id + '/eligibility')
+      .set('Cookie', learner.cookie)
+      .expect(200);
+    expect(afterFail.body.data.eligible).toBe(false);
+    expect(afterFail.body.data.assessments.passed).toBe(0);
+
+    const startSecond = await request(app)
+      .post('/api/v1/assessments/enrollments/' + enrollment.id + '/' + assessmentVersionId + '/attempts')
+      .set('Origin', webOrigin)
+      .set('Cookie', learner.cookie)
+      .send({})
+      .expect(201);
+    const attemptSecond = await request(app)
+      .get('/api/v1/assessments/attempts/' + startSecond.body.data.attempt.id)
+      .set('Cookie', learner.cookie)
+      .expect(200);
+    await request(app)
+      .post('/api/v1/assessments/attempts/' + startSecond.body.data.attempt.id + '/submit')
+      .set('Origin', webOrigin)
+      .set('Cookie', learner.cookie)
+      .send({
+        answers: [{
+          questionId: attemptSecond.body.data.questions[0].id,
+          optionIds: [attemptSecond.body.data.questions[0].options[0].id],
+        }],
+      })
+      .expect(200);
+
+    const eligible = await request(app)
+      .get('/api/v1/certificates/enrollments/' + enrollment.id + '/eligibility')
+      .set('Cookie', learner.cookie)
+      .expect(200);
+    expect(eligible.body.data.eligible).toBe(true);
+    expect(eligible.body.data.enrollment.status).toBe('completed');
+    expect(eligible.body.data.assessments.passed).toBe(1);
+
+    const issued = await request(app)
+      .post('/api/v1/certificates/enrollments/' + enrollment.id + '/issue')
+      .set('Origin', webOrigin)
+      .set('Cookie', learner.cookie)
+      .send({})
+      .expect(201);
+    expect(issued.body.data.alreadyIssued).toBe(false);
+    expect(issued.body.data.certificate.certificateNumber).toMatch(/^EDU-2026-/);
+
+    const repeated = await request(app)
+      .post('/api/v1/certificates/enrollments/' + enrollment.id + '/issue')
+      .set('Origin', webOrigin)
+      .set('Cookie', learner.cookie)
+      .send({})
+      .expect(200);
+    expect(repeated.body.data.alreadyIssued).toBe(true);
+    expect(repeated.body.data.certificate.id).toBe(issued.body.data.certificate.id);
+
+    const verified = await request(app)
+      .get('/api/v1/certificates/verify/' + issued.body.data.certificate.certificateNumber)
+      .expect(200);
+    expect(verified.body.data.valid).toBe(true);
+    expect(verified.body.data.snapshot.learnerName).toBe('Assessment learner');
+  });
+
+  it('revokes a certificate if a later grading revision makes a required assignment fail', async () => {
+    const instructor = await createSignedInUser('instructor');
+    const learner = await createSignedInUser('learner');
+    const assessor = await createSignedInUser('assessor');
+    const { course, lesson } = await createPublishedCourse(instructor.cookie);
+    const enrollment = await enrollLearner(course.id, learner.cookie);
+
+    await db.insert(courseMembers).values({
+      courseId: course.id,
+      userId: assessor.id,
+      role: 'assessor',
+      grantedBy: instructor.id,
+    });
+
+    const created = await request(app)
+      .post('/api/v1/assessments/courses/' + course.id)
+      .set('Origin', webOrigin)
+      .set('Cookie', instructor.cookie)
+      .send({
+        kind: 'assignment',
+        title: 'Required written assignment',
+        attemptLimit: 1,
+        passMark: 60,
+        requiredForCompletion: true,
+        rubricCriteria: [{ name: 'Accuracy', maxPoints: 10 }],
+      })
+      .expect(201);
+    const assessmentVersionId = created.body.data.version.id;
+
+    await request(app)
+      .patch('/api/v1/learning/enrollments/' + enrollment.id + '/lessons/' + lesson.id + '/progress')
+      .set('Origin', webOrigin)
+      .set('Cookie', learner.cookie)
+      .send({ status: 'completed', lastPositionSeconds: 0 })
+      .expect(200);
+
+    const started = await request(app)
+      .post('/api/v1/assessments/enrollments/' + enrollment.id + '/' + assessmentVersionId + '/attempts')
+      .set('Origin', webOrigin)
+      .set('Cookie', learner.cookie)
+      .send({})
+      .expect(201);
+    const attemptId = started.body.data.attempt.id;
+    const attemptPage = await request(app)
+      .get('/api/v1/assessments/attempts/' + attemptId)
+      .set('Cookie', learner.cookie)
+      .expect(200);
+    await request(app)
+      .post('/api/v1/assessments/attempts/' + attemptId + '/submit')
+      .set('Origin', webOrigin)
+      .set('Cookie', learner.cookie)
+      .send({ bodyText: 'A complete written response for grading.' })
+      .expect(200);
+
+    const criterionId = attemptPage.body.data.rubric[0].id;
+    await request(app)
+      .post('/api/v1/assessments/courses/' + course.id + '/attempts/' + attemptId + '/grade')
+      .set('Origin', webOrigin)
+      .set('Cookie', assessor.cookie)
+      .send({ feedback: 'Meets the requirement.', rubricScores: [{ criterionId, awardedPoints: 8 }] })
+      .expect(200);
+
+    const issued = await request(app)
+      .post('/api/v1/certificates/enrollments/' + enrollment.id + '/issue')
+      .set('Origin', webOrigin)
+      .set('Cookie', learner.cookie)
+      .send({})
+      .expect(201);
+
+    await request(app)
+      .post('/api/v1/assessments/courses/' + course.id + '/attempts/' + attemptId + '/grade')
+      .set('Origin', webOrigin)
+      .set('Cookie', assessor.cookie)
+      .send({ feedback: 'Revised: does not meet the required standard.', rubricScores: [{ criterionId, awardedPoints: 0 }] })
+      .expect(200);
+
+    const afterRegrade = await request(app)
+      .get('/api/v1/certificates/enrollments/' + enrollment.id + '/eligibility')
+      .set('Cookie', learner.cookie)
+      .expect(200);
+    expect(afterRegrade.body.data.eligible).toBe(false);
+    expect(afterRegrade.body.data.enrollment.status).toBe('active');
+    expect(afterRegrade.body.data.certificate.revokedAt).toBeTruthy();
+
+    const verification = await request(app)
+      .get('/api/v1/certificates/verify/' + issued.body.data.certificate.certificateNumber)
+      .expect(200);
+    expect(verification.body.data.valid).toBe(false);
+  });
+
 afterAll(async () => {
   if (createdEnrollmentIds.length > 0) {
+    await db.delete(certificates).where(inArray(certificates.enrollmentId, createdEnrollmentIds));
     await db.delete(enrollments).where(inArray(enrollments.id, createdEnrollmentIds));
   }
   if (createdCourseIds.length > 0) {
