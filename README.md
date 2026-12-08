@@ -15,7 +15,7 @@ The browser is never the authority for enrollment, progress, grades, attempt lim
 
 ## Current checkpoint
 
-**Foundation, database schema and authentication foundation: CI verified. Course authoring and published-catalog vertical slice: implemented; latest CI and browser verification pending.**
+**Foundation, database schema, authentication foundation, and course authoring/published-catalog vertical slice: CI verified. Windows browser walkthrough, enrollment and lesson access: pending.**
 
 This repository was empty at project start. The project charter, delivery sequence, architecture boundaries, and initial service scaffold are being established before domain features.
 

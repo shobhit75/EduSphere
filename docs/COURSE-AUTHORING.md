@@ -52,6 +52,8 @@ Replace the example email with the account you registered. This is a local devel
 
 ## Verification
 
+GitHub Actions run #16 passed the course and authentication API integration suite, Next.js/Express/database production builds, TypeScript checks, FastAPI pytest, and Express/PostgreSQL readiness. This is CI evidence only; the local Windows browser walkthrough has not yet been performed.
+
 The API integration tests exercise:
 
 - Learners cannot create courses even when the request body claims an instructor role.
